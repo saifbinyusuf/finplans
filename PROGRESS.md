@@ -1,7 +1,7 @@
 # FinPlans — Development Progress
 
-**Status:** Phase 1 complete — moving to Phase 2
-**Current Target:** Implement sync-safe Obsidian vault storage layer (`src/storage/vaultStore.ts`)
+**Status:** Phase 2 complete — moving to Phase 3
+**Current Target:** Build mobile-first UI, modals, settings tab, plugin entrypoint, and CSS styling
 
 ## Verification Commands
 ```bash
@@ -29,8 +29,8 @@ npm run build
 - [x] Phase 1 verification loop passed & committed
 
 ### Phase 2 — Sync-Safe Vault Storage Layer
-- [ ] `src/storage/vaultStore.ts`
-- [ ] Phase 2 verification loop passed & committed
+- [x] `src/storage/vaultStore.ts`
+- [x] Phase 2 verification loop passed & committed
 
 ### Phase 3 — Mobile-First UI, Modals, Settings & Styling
 - [ ] `src/modals/PocketActionModal.ts`
@@ -56,4 +56,9 @@ npm run build
 ### 2026-11-30 — Phase 1 Complete
 - Implemented `src/types.ts`, `src/logic/money.ts` (minor-unit math + South Asian digit grouping), `src/logic/budget.ts` (summary calculations + helpers), and `src/storage/markdown.ts` (YAML frontmatter + readable Markdown body codec).
 - Added 18 Vitest tests across `tests/money.test.ts`, `tests/budget.test.ts`, and `tests/markdown.test.ts`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (18/18 passed), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — Phase 2 Complete
+- Implemented `src/storage/vaultStore.ts` using `app.vault`, `app.fileManager.trashFile()`, `normalizePath()`, and `instanceof TFile`/`TFolder`.
+- Raised `minAppVersion` in `manifest.json` and `versions.json` to `1.6.6` per `obsidianmd/no-unsupported-api` for `FileManager.trashFile`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (18/18 passed), `npm run build` (`main.js` built cleanly).

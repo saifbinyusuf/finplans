@@ -1,0 +1,474 @@
+import { type App, TFile, TFolder, normalizePath } from "obsidian";
+import { generateRandomChars, generateShortId, isValidMonthKey } from "../logic/budget";
+import type {
+  ExpenseEntry,
+  FinPlansSettings,
+  MinorUnits,
+  MonthlyPlan,
+  Pocket,
+  RecurringConfig
+} from "../types";
+import {
+  buildExpenseFilename,
+  parseExpenseMarkdown,
+  parsePlanMarkdown,
+  parseRecurringMarkdown,
+  serializeExpenseMarkdown,
+  serializePlanMarkdown,
+  serializeRecurringMarkdown
+} from "./markdown";
+
+/**
+ * Sync-safe vault storage layer backed exclusively by Obsidian's `vault` and `fileManager` APIs.
+ * Every expense is written to an independent timestamped Markdown note so concurrent edits
+ * across devices never overwrite each other.
+ */
+export class VaultStore {
+  constructor(
+    private readonly app: App,
+    private readonly getSettings: () => FinPlansSettings
+  ) {}
+
+  getCurrencySymbol(): string {
+    return this.getSettings().currencySymbol.trim() || "৳";
+  }
+
+  getRootPath(): string {
+    const raw = this.getSettings().rootFolder.trim() || "FinPlans";
+    return normalizePath(raw);
+  }
+
+  getRecurringPath(): string {
+    return normalizePath(`${this.getRootPath()}/recurring.md`);
+  }
+
+  getMonthFolderPath(month: string): string {
+    return normalizePath(`${this.getRootPath()}/${month}`);
+  }
+
+  getPlanPath(month: string): string {
+    return normalizePath(`${this.getMonthFolderPath(month)}/plan.md`);
+  }
+
+  getExpensesFolderPath(month: string): string {
+    return normalizePath(`${this.getMonthFolderPath(month)}/expenses`);
+  }
+
+  /** Checks whether a vault path falls inside the configured FinPlans root folder. */
+  isFinPlansPath(path: string): boolean {
+    const root = this.getRootPath();
+    const normalized = normalizePath(path);
+    return normalized === root || normalized.startsWith(`${root}/`);
+  }
+
+  async ensureFolder(folderPath: string): Promise<void> {
+    const normalized = normalizePath(folderPath);
+    if (!normalized || normalized === ".") {
+      return;
+    }
+
+    const segments = normalized.split("/").filter(Boolean);
+    let current = "";
+
+    for (const segment of segments) {
+      current = current ? `${current}/${segment}` : segment;
+      const existing = this.app.vault.getAbstractFileByPath(current);
+      if (existing instanceof TFolder) {
+        continue;
+      }
+      if (existing instanceof TFile) {
+        throw new Error(`Expected folder at "${current}", found file.`);
+      }
+      try {
+        await this.app.vault.createFolder(current);
+      } catch (err) {
+        // Ignore race when another sync operation created the folder concurrently
+        const after = this.app.vault.getAbstractFileByPath(current);
+        if (!(after instanceof TFolder)) {
+          throw err;
+        }
+      }
+    }
+  }
+
+  private async writeTextFile(filePath: string, content: string): Promise<void> {
+    const normalized = normalizePath(filePath);
+    const lastSlash = normalized.lastIndexOf("/");
+    if (lastSlash > 0) {
+      await this.ensureFolder(normalized.slice(0, lastSlash));
+    }
+
+    const existing = this.app.vault.getAbstractFileByPath(normalized);
+    if (existing instanceof TFile) {
+      await this.app.vault.modify(existing, content);
+      return;
+    }
+
+    await this.app.vault.create(normalized, content);
+  }
+
+  async loadRecurring(): Promise<RecurringConfig> {
+    const file = this.app.vault.getAbstractFileByPath(this.getRecurringPath());
+    if (!(file instanceof TFile)) {
+      return { defaultIncome: 0, pockets: [] };
+    }
+    const content = await this.app.vault.read(file);
+    return parseRecurringMarkdown(content);
+  }
+
+  async saveRecurring(config: RecurringConfig): Promise<void> {
+    const content = serializeRecurringMarkdown(config, this.getCurrencySymbol());
+    await this.writeTextFile(this.getRecurringPath(), content);
+  }
+
+  hasMonthPlan(month: string): boolean {
+    const file = this.app.vault.getAbstractFileByPath(this.getPlanPath(month));
+    return file instanceof TFile;
+  }
+
+  async loadMonthPlan(month: string): Promise<MonthlyPlan | null> {
+    const file = this.app.vault.getAbstractFileByPath(this.getPlanPath(month));
+    if (!(file instanceof TFile)) {
+      return null;
+    }
+    const content = await this.app.vault.read(file);
+    return parsePlanMarkdown(content, month);
+  }
+
+  async saveMonthPlan(plan: MonthlyPlan): Promise<void> {
+    const content = serializePlanMarkdown(plan, this.getCurrencySymbol());
+    await this.writeTextFile(this.getPlanPath(plan.month), content);
+  }
+
+  async loadMonthExpenses(month: string): Promise<ExpenseEntry[]> {
+    const folder = this.app.vault.getAbstractFileByPath(this.getExpensesFolderPath(month));
+    if (!(folder instanceof TFolder)) {
+      return [];
+    }
+
+    const entries: ExpenseEntry[] = [];
+    for (const child of folder.children) {
+      if (child instanceof TFile && child.extension === "md") {
+        const content = await this.app.vault.read(child);
+        const parsed = parseExpenseMarkdown(content, child.path);
+        if (parsed) {
+          entries.push(parsed);
+        }
+      }
+    }
+    return entries;
+  }
+
+  async loadMonthData(
+    month: string
+  ): Promise<{ plan: MonthlyPlan | null; expenses: ExpenseEntry[] }> {
+    const [plan, expenses] = await Promise.all([
+      this.loadMonthPlan(month),
+      this.loadMonthExpenses(month)
+    ]);
+    return { plan, expenses };
+  }
+
+  /** Returns all `YYYY-MM` folders containing a `plan.md`, sorted newest-first. */
+  listAvailableMonths(): string[] {
+    const root = this.app.vault.getAbstractFileByPath(this.getRootPath());
+    if (!(root instanceof TFolder)) {
+      return [];
+    }
+
+    const months: string[] = [];
+    for (const child of root.children) {
+      if (child instanceof TFolder && isValidMonthKey(child.name) && this.hasMonthPlan(child.name)) {
+        months.push(child.name);
+      }
+    }
+    return months.sort((a, b) => b.localeCompare(a));
+  }
+
+  async addExpense(
+    month: string,
+    pocket: Pocket,
+    amount: MinorUnits,
+    note: string
+  ): Promise<ExpenseEntry> {
+    const expensesFolder = this.getExpensesFolderPath(month);
+    await this.ensureFolder(expensesFolder);
+
+    const now = new Date();
+    const createdAt = now.toISOString();
+
+    let filePath = "";
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const filename = buildExpenseFilename(now, generateRandomChars(4));
+      const candidate = normalizePath(`${expensesFolder}/${filename}`);
+      if (!this.app.vault.getAbstractFileByPath(candidate)) {
+        filePath = candidate;
+        break;
+      }
+    }
+
+    if (!filePath) {
+      const fallbackName = buildExpenseFilename(now, generateRandomChars(8));
+      filePath = normalizePath(`${expensesFolder}/${fallbackName}`);
+    }
+
+    const trimmedNote = note.trim();
+    const content = serializeExpenseMarkdown(
+      {
+        pocketId: pocket.id,
+        amount,
+        note: trimmedNote,
+        createdAt
+      },
+      pocket.name,
+      this.getCurrencySymbol()
+    );
+
+    await this.app.vault.create(filePath, content);
+
+    return {
+      filePath,
+      pocketId: pocket.id,
+      amount,
+      note: trimmedNote,
+      createdAt
+    };
+  }
+
+  async deleteExpense(filePath: string): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(filePath));
+    if (file instanceof TFile) {
+      await this.app.fileManager.trashFile(file);
+    }
+  }
+
+  private async requireMonthPlan(month: string): Promise<MonthlyPlan> {
+    const plan = await this.loadMonthPlan(month);
+    if (!plan) {
+      throw new Error(`No monthly plan found for ${month}.`);
+    }
+    return plan;
+  }
+
+  async updatePocketSize(
+    month: string,
+    pocketId: string,
+    newAmount: MinorUnits
+  ): Promise<MonthlyPlan> {
+    const plan = await this.requireMonthPlan(month);
+    const updated: MonthlyPlan = {
+      ...plan,
+      pockets: plan.pockets.map((p) =>
+        p.id === pocketId ? { ...p, amount: newAmount } : p
+      )
+    };
+    await this.saveMonthPlan(updated);
+    return updated;
+  }
+
+  async renamePocket(
+    month: string,
+    pocketId: string,
+    newName: string
+  ): Promise<MonthlyPlan> {
+    const trimmed = newName.trim();
+    const plan = await this.requireMonthPlan(month);
+    const updated: MonthlyPlan = {
+      ...plan,
+      pockets: plan.pockets.map((p) =>
+        p.id === pocketId ? { ...p, name: trimmed } : p
+      )
+    };
+    await this.saveMonthPlan(updated);
+    return updated;
+  }
+
+  async addPocket(
+    month: string,
+    name: string,
+    amount: MinorUnits,
+    makeRecurring: boolean
+  ): Promise<MonthlyPlan> {
+    const plan = await this.requireMonthPlan(month);
+    const id = generateShortId("pkt");
+    const trimmed = name.trim();
+    const newPocket: Pocket = {
+      id,
+      name: trimmed,
+      amount,
+      isRecurring: makeRecurring
+    };
+
+    const updated: MonthlyPlan = {
+      ...plan,
+      pockets: [...plan.pockets, newPocket]
+    };
+    await this.saveMonthPlan(updated);
+
+    if (makeRecurring) {
+      const recurring = await this.loadRecurring();
+      await this.saveRecurring({
+        ...recurring,
+        pockets: [...recurring.pockets, { id, name: trimmed, amount }]
+      });
+    }
+
+    return updated;
+  }
+
+  async togglePocketRecurring(
+    month: string,
+    pocketId: string
+  ): Promise<{ plan: MonthlyPlan; isRecurring: boolean }> {
+    const plan = await this.requireMonthPlan(month);
+    const target = plan.pockets.find((p) => p.id === pocketId);
+    if (!target) {
+      throw new Error("Pocket not found.");
+    }
+
+    const nextRecurring = !target.isRecurring;
+    const updatedPlan: MonthlyPlan = {
+      ...plan,
+      pockets: plan.pockets.map((p) =>
+        p.id === pocketId ? { ...p, isRecurring: nextRecurring } : p
+      )
+    };
+    await this.saveMonthPlan(updatedPlan);
+
+    const recurring = await this.loadRecurring();
+    if (nextRecurring) {
+      const exists = recurring.pockets.some((t) => t.id === target.id);
+      const nextPockets = exists
+        ? recurring.pockets.map((t) =>
+            t.id === target.id ? { id: target.id, name: target.name, amount: target.amount } : t
+          )
+        : [...recurring.pockets, { id: target.id, name: target.name, amount: target.amount }];
+      await this.saveRecurring({ ...recurring, pockets: nextPockets });
+    } else {
+      await this.saveRecurring({
+        ...recurring,
+        pockets: recurring.pockets.filter((t) => t.id !== target.id)
+      });
+    }
+
+    return { plan: updatedPlan, isRecurring: nextRecurring };
+  }
+
+  async deletePocket(
+    month: string,
+    pocketId: string
+  ): Promise<{ plan: MonthlyPlan; trashedExpenses: number }> {
+    const plan = await this.requireMonthPlan(month);
+    const expenses = await this.loadMonthExpenses(month);
+    const linked = expenses.filter((e) => e.pocketId === pocketId);
+
+    for (const item of linked) {
+      await this.deleteExpense(item.filePath);
+    }
+
+    const updatedPlan: MonthlyPlan = {
+      ...plan,
+      pockets: plan.pockets.filter((p) => p.id !== pocketId)
+    };
+    await this.saveMonthPlan(updatedPlan);
+
+    return { plan: updatedPlan, trashedExpenses: linked.length };
+  }
+
+  async addExtraIncome(
+    month: string,
+    amount: MinorUnits,
+    note: string
+  ): Promise<MonthlyPlan> {
+    const plan = await this.requireMonthPlan(month);
+    const updated: MonthlyPlan = {
+      ...plan,
+      extraIncomes: [
+        ...plan.extraIncomes,
+        {
+          id: generateShortId("inc"),
+          amount,
+          note: note.trim(),
+          createdAt: new Date().toISOString()
+        }
+      ]
+    };
+    await this.saveMonthPlan(updated);
+    return updated;
+  }
+
+  async deleteExtraIncome(
+    month: string,
+    extraIncomeId: string
+  ): Promise<MonthlyPlan> {
+    const plan = await this.requireMonthPlan(month);
+    const updated: MonthlyPlan = {
+      ...plan,
+      extraIncomes: plan.extraIncomes.filter((entry) => entry.id !== extraIncomeId)
+    };
+    await this.saveMonthPlan(updated);
+    return updated;
+  }
+
+  async updateBaseIncome(
+    month: string,
+    newBaseIncome: MinorUnits
+  ): Promise<MonthlyPlan> {
+    const plan = await this.requireMonthPlan(month);
+    const updated: MonthlyPlan = {
+      ...plan,
+      baseIncome: newBaseIncome
+    };
+    await this.saveMonthPlan(updated);
+    return updated;
+  }
+
+  async updateDefaultIncome(amount: MinorUnits): Promise<RecurringConfig> {
+    const recurring = await this.loadRecurring();
+    const updated: RecurringConfig = {
+      ...recurring,
+      defaultIncome: amount
+    };
+    await this.saveRecurring(updated);
+    return updated;
+  }
+
+  async addRecurringPocket(name: string, amount: MinorUnits): Promise<RecurringConfig> {
+    const recurring = await this.loadRecurring();
+    const updated: RecurringConfig = {
+      ...recurring,
+      pockets: [
+        ...recurring.pockets,
+        { id: generateShortId("pkt"), name: name.trim(), amount }
+      ]
+    };
+    await this.saveRecurring(updated);
+    return updated;
+  }
+
+  async updateRecurringPocket(
+    id: string,
+    name: string,
+    amount: MinorUnits
+  ): Promise<RecurringConfig> {
+    const recurring = await this.loadRecurring();
+    const updated: RecurringConfig = {
+      ...recurring,
+      pockets: recurring.pockets.map((p) =>
+        p.id === id ? { ...p, name: name.trim(), amount } : p
+      )
+    };
+    await this.saveRecurring(updated);
+    return updated;
+  }
+
+  async deleteRecurringPocket(id: string): Promise<RecurringConfig> {
+    const recurring = await this.loadRecurring();
+    const updated: RecurringConfig = {
+      ...recurring,
+      pockets: recurring.pockets.filter((p) => p.id !== id)
+    };
+    await this.saveRecurring(updated);
+    return updated;
+  }
+}
