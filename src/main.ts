@@ -113,7 +113,7 @@ export default class FinPlansPlugin extends Plugin {
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
-    this.refreshOpenViews();
+    this.refreshOpenViews("settings");
   }
 
   async activateView(): Promise<void> {
@@ -137,15 +137,15 @@ export default class FinPlansPlugin extends Plugin {
     }
     this.refreshTimer = window.setTimeout(() => {
       this.refreshTimer = null;
-      this.refreshOpenViews();
+      this.refreshOpenViews("external");
     }, 300);
   }
 
-  private refreshOpenViews(): void {
+  private refreshOpenViews(source: "external" | "settings" = "external"): void {
     const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_FINPLANS);
     for (const leaf of leaves) {
       if (leaf.view instanceof FinPlansView) {
-        void leaf.view.refresh();
+        void leaf.view.refresh(source);
       }
     }
   }

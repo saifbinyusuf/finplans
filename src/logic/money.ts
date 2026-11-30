@@ -35,7 +35,16 @@ export function parseMoneyInput(
 
   const symbol = options?.currencySymbol?.trim();
   if (symbol) {
-    cleaned = cleaned.split(symbol).join("");
+    if (cleaned.startsWith(symbol)) {
+      cleaned = cleaned.slice(symbol.length).trim();
+    }
+    if (cleaned.endsWith(symbol)) {
+      const before = cleaned.slice(0, -symbol.length);
+      const isSingleK = symbol.toLowerCase() === "k";
+      if (!isSingleK || /\s$/.test(before)) {
+        cleaned = before.trim();
+      }
+    }
   }
 
   // Strip spaces and thousands separators
@@ -180,6 +189,11 @@ export function formatCompactMagnitude(absMinor: number): string | null {
   if (absMinor >= 100_000_000 || hundredths >= 100_000) {
     suffix = "M";
     hundredths = Math.round((absMinor * 100) / 100_000_000);
+  }
+
+  if (absMinor >= 100_000_000_000 || hundredths >= 100_000) {
+    suffix = "B";
+    hundredths = Math.round((absMinor * 100) / 100_000_000_000);
   }
 
   const whole = Math.floor(hundredths / 100);

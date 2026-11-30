@@ -53,6 +53,9 @@ describe("parseMoneyInput", () => {
     expect(parseMoneyInput("1.25k")).toBe(125000);
     expect(parseMoneyInput(".5k")).toBe(50000);
     expect(parseMoneyInput("৳ 5k", { currencySymbol: "৳" })).toBe(500000);
+    expect(parseMoneyInput("5k", { currencySymbol: "K" })).toBe(500000);
+    expect(parseMoneyInput("K 5k", { currencySymbol: "K" })).toBe(500000);
+    expect(parseMoneyInput("5k K", { currencySymbol: "K" })).toBe(500000);
     expect(parseMoneyInput("1.2345k")).toBe(123450);
     expect(parseMoneyInput("0k", { allowZero: true })).toBe(0);
     expect(parseMoneyInput("0k")).toBeNull();
@@ -136,6 +139,9 @@ describe("currency formatting and display options", () => {
     expect(formatCompactMagnitude(125000)).toBe("1.25k");
     expect(formatCompactMagnitude(99999999)).toBe("1M");
     expect(formatCompactMagnitude(120000000)).toBe("1.2M");
+    expect(formatCompactMagnitude(99999999999)).toBe("1B");
+    expect(formatCompactMagnitude(100000000000)).toBe("1B");
+    expect(formatCompactMagnitude(125000000000)).toBe("1.25B");
 
     const compactOpts: MoneyFormatOptions = {
       currencySymbol: "৳",

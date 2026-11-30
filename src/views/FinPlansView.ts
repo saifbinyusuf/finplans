@@ -35,6 +35,7 @@ type ViewRoute =
 
 interface SetupDraft {
   month: string;
+  rootFolder: string;
   incomeInput: string;
   pockets: Array<{
     id: string;
@@ -83,7 +84,24 @@ export class FinPlansView extends ItemView {
     this.contentEl.empty();
   }
 
-  async refresh(): Promise<void> {
+  async refresh(source: "external" | "settings" = "external"): Promise<void> {
+    if (source === "external") {
+      const activeEl = this.contentEl.doc.activeElement;
+      if (
+        activeEl !== null &&
+        (activeEl.instanceOf(HTMLInputElement) || activeEl.instanceOf(HTMLTextAreaElement)) &&
+        this.contentEl.contains(activeEl)
+      ) {
+        return;
+      }
+      if (
+        this.route.kind === "home" &&
+        this.setupDraft !== null &&
+        !this.store.hasMonthPlan(getCurrentMonthKey())
+      ) {
+        return;
+      }
+    }
     await this.render();
   }
 
@@ -142,7 +160,12 @@ export class FinPlansView extends ItemView {
     month: string,
     gen: number
   ): Promise<void> {
-    if (!this.setupDraft || this.setupDraft.month !== month) {
+    const rootFolder = this.store.getRootPath();
+    if (
+      !this.setupDraft ||
+      this.setupDraft.month !== month ||
+      this.setupDraft.rootFolder !== rootFolder
+    ) {
       const recurring = await this.store.loadRecurring();
       if (gen !== this.renderGeneration) {
         return;
@@ -150,6 +173,7 @@ export class FinPlansView extends ItemView {
       const initial = createInitialPlanFromRecurring(month, recurring);
       this.setupDraft = {
         month,
+        rootFolder,
         incomeInput: initial.baseIncome > 0 ? formatInputAmount(initial.baseIncome) : "",
         pockets: initial.pockets.map((p) => ({
           id: p.id,

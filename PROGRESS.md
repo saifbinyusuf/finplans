@@ -49,6 +49,7 @@ npm run build
 - [x] Month 3-dots (`⋮`) menu with `"Refresh template"` to load newly added recurring pockets into any month (`src/logic/budget.ts`, `src/storage/vaultStore.ts`, `src/views/FinPlansView.ts`)
 - [x] Fade zero-remaining pockets (`.is-depleted`) and sort them to the bottom of the pocket list (`orderPocketSummaries` in `src/logic/budget.ts`, `src/views/FinPlansView.ts`, `styles.css`)
 - [x] Expanded settings in `src/settings.ts` & `src/types.ts`: currency symbol position, number grouping (`standard` default, `south-asian`, `none`), decimal display (`auto`, `always`, `none`), compact `k`/`M` cards mode, toggleable empty-pocket fading/sorting, toggleable progress bars, and `12h`/`24h` time format
+- [x] Final audit fixes & publishing prep (`LICENSE`, `README.md`, clean `manifest.json`, sync focus protection, `k`/`K` currency symbol boundary fix, compact `B` support)
 
 ---
 
@@ -89,4 +90,11 @@ npm run build
 ### 2026-11-30 — Expanded Display & Interface Settings
 - Added 7 new settings across 3 groups (`Storage`, `Currency and numbers`, `Interface`) in `src/settings.ts` (both Obsidian 1.13+ declarative `getSettingDefinitions()` and `< 1.13.0` `display()` fallback) and `src/main.ts` (`loadSettings()`).
 - Updated `src/logic/money.ts`, `src/logic/budget.ts`, `src/storage/markdown.ts`, `src/storage/vaultStore.ts`, `src/modals/*`, and `src/views/FinPlansView.ts` to support standard (default), South Asian, and ungrouped commas; prefix/suffix currency placement; auto/always/whole decimals; compact `k`/`M` cards mode (keeping exact numbers in modals, Manage expenses, and Markdown files); toggleable fading/sorting for empty pockets; toggleable progress bars; and 12-hour (default) vs 24-hour timestamps.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (24/24 passed across 3 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — Final Audit & Publishing Readiness
+- Fixed `parseMoneyInput` boundary stripping so single-letter `"K"` currency symbols do not strip the `k`/`K` shorthand suffix.
+- Added `B` (billions) support to `formatCompactMagnitude` for amounts >= 1B or rounding up from 999.99M.
+- Hardened `FinPlansView.refresh()` and `renderMonthSetup()` against external vault-sync refreshes interrupting focused inputs, wiping an active Start-of-month draft, or keeping stale drafts after changing the Data folder setting.
+- Added `LICENSE` (MIT), `README.md`, and removed empty `authorUrl` from `manifest.json` so `obsidianmd/validate-license` and `obsidianmd/validate-manifest` pass cleanly.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (24/24 passed across 3 test files), `npm run build` (`main.js` built cleanly).
