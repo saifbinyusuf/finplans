@@ -1,5 +1,10 @@
 import { type App, TFile, TFolder, normalizePath } from "obsidian";
-import { generateRandomChars, generateShortId, isValidMonthKey } from "../logic/budget";
+import {
+  generateRandomChars,
+  generateShortId,
+  isValidMonthKey,
+  mergeMissingRecurringPockets
+} from "../logic/budget";
 import type {
   ExpenseEntry,
   FinPlansSettings,
@@ -352,6 +357,20 @@ export class VaultStore {
     }
 
     return { plan: updatedPlan, isRecurring: nextRecurring };
+  }
+
+  async refreshMonthFromRecurring(
+    month: string
+  ): Promise<{ plan: MonthlyPlan; addedCount: number }> {
+    const [plan, recurring] = await Promise.all([
+      this.requireMonthPlan(month),
+      this.loadRecurring()
+    ]);
+    const merged = mergeMissingRecurringPockets(plan, recurring);
+    if (merged.addedCount > 0) {
+      await this.saveMonthPlan(merged.plan);
+    }
+    return merged;
   }
 
   async deletePocket(

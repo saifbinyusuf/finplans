@@ -2,6 +2,7 @@ import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatLocalDateTime } from "../logic/budget";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import type { ExtraIncome, MinorUnits, MonthlyPlan } from "../types";
+import { attachMoneyShorthand } from "./moneyInput";
 
 type IncomeActionTab = "add" | "change";
 
@@ -123,6 +124,7 @@ export class IncomeActionModal extends Modal {
         placeholder: "0"
       }
     });
+    attachMoneyShorthand(amountInput, this.currencySymbol);
 
     const noteField = form.createDiv({ cls: "finplans-field" });
     noteField.createEl("label", {
@@ -206,6 +208,7 @@ export class IncomeActionModal extends Modal {
       }
     });
     baseInput.value = formatInputAmount(this.plan.baseIncome);
+    attachMoneyShorthand(baseInput, this.currencySymbol);
 
     if (extraTotal > 0) {
       form.createDiv({

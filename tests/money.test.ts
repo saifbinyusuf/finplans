@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  expandMoneyShorthand,
   formatInputAmount,
   formatMoney,
   formatSouthAsianInteger,
@@ -39,6 +40,34 @@ describe("parseMoneyInput", () => {
     expect(parseMoneyInput("0.00")).toBeNull();
     expect(parseMoneyInput("0", { allowZero: true })).toBe(0);
     expect(parseMoneyInput("0.00", { allowZero: true })).toBe(0);
+  });
+
+  it("parses k/K shorthand cleanly without floating-point drift", () => {
+    expect(parseMoneyInput("5k")).toBe(500000);
+    expect(parseMoneyInput("5K")).toBe(500000);
+    expect(parseMoneyInput("5.5k")).toBe(550000);
+    expect(parseMoneyInput("1.25k")).toBe(125000);
+    expect(parseMoneyInput(".5k")).toBe(50000);
+    expect(parseMoneyInput("৳ 5k", { currencySymbol: "৳" })).toBe(500000);
+    expect(parseMoneyInput("1.2345k")).toBe(123450);
+    expect(parseMoneyInput("0k", { allowZero: true })).toBe(0);
+    expect(parseMoneyInput("0k")).toBeNull();
+    expect(parseMoneyInput("k")).toBeNull();
+    expect(parseMoneyInput("5kk")).toBeNull();
+    expect(parseMoneyInput("-5k")).toBeNull();
+    expect(parseMoneyInput("5.123456k")).toBeNull();
+  });
+
+  it("expands k/K shorthand strings for live input auto-conversion", () => {
+    expect(expandMoneyShorthand("5k", "৳")).toBe("5000");
+    expect(expandMoneyShorthand("5K", "৳")).toBe("5000");
+    expect(expandMoneyShorthand("5.5k", "৳")).toBe("5500");
+    expect(expandMoneyShorthand("1.2345k", "৳")).toBe("1234.50");
+    expect(expandMoneyShorthand(".5k", "৳")).toBe("500");
+    expect(expandMoneyShorthand("0k", "৳")).toBe("0");
+    expect(expandMoneyShorthand("5000", "৳")).toBeNull();
+    expect(expandMoneyShorthand("k", "৳")).toBeNull();
+    expect(expandMoneyShorthand("-5k", "৳")).toBeNull();
   });
 
   it("rejects empty, negative, or invalid inputs", () => {

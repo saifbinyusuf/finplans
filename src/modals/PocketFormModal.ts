@@ -1,6 +1,7 @@
 import { type App, Modal, Notice } from "obsidian";
 import { formatInputAmount, parseMoneyInput } from "../logic/money";
 import type { MinorUnits } from "../types";
+import { attachMoneyShorthand } from "./moneyInput";
 
 export type PocketFormConfig =
   | {
@@ -102,6 +103,7 @@ export class PocketFormModal extends Modal {
       ) {
         amountInput.value = formatInputAmount(this.config.initialAmount);
       }
+      attachMoneyShorthand(amountInput, this.currencySymbol);
     }
 
     let recurringCheckbox: HTMLInputElement | null = null;

@@ -114,6 +114,37 @@ export function createInitialPlanFromRecurring(
 }
 
 /**
+ * Appends any recurring pocket templates that are not yet present in `plan.pockets`
+ * (matched by template `id`), leaving existing pockets, income, and expenses untouched.
+ */
+export function mergeMissingRecurringPockets(
+  plan: MonthlyPlan,
+  recurring: RecurringConfig
+): { plan: MonthlyPlan; addedCount: number } {
+  const existingIds = new Set(plan.pockets.map((p) => p.id));
+  const missing = recurring.pockets
+    .filter((template) => !existingIds.has(template.id))
+    .map((template) => ({
+      id: template.id,
+      name: template.name,
+      amount: template.amount,
+      isRecurring: true
+    }));
+
+  if (missing.length === 0) {
+    return { plan, addedCount: 0 };
+  }
+
+  return {
+    plan: {
+      ...plan,
+      pockets: [...plan.pockets, ...missing]
+    },
+    addedCount: missing.length
+  };
+}
+
+/**
  * Computes all monthly summary metrics using integer minor units:
  * - `totalIncome = baseIncome + sum(extraIncomes)`
  * - `unallocated = totalIncome - sum(pocket.amount)`

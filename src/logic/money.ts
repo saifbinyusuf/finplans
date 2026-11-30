@@ -20,8 +20,9 @@ export function fromMinorUnits(minor: MinorUnits): number {
 
 /**
  * Parses a user-entered monetary string into exact integer minor units.
- * Accepts optional commas, whitespace, and an optional currency symbol prefix/suffix.
- * Returns null for empty, negative, non-numeric, or >2-decimal inputs.
+ * Accepts optional commas, whitespace, an optional currency symbol prefix/suffix,
+ * and an optional trailing `k`/`K` shorthand multiplier (e.g. `5k` -> 5000).
+ * Returns null for empty, negative, non-numeric, or over-precise inputs.
  */
 export function parseMoneyInput(
   raw: string,
@@ -40,27 +41,43 @@ export function parseMoneyInput(
   // Strip spaces and thousands separators
   cleaned = cleaned.replace(/[\s,]/g, "");
 
-  // Allow leading dot like ".50" -> "0.50"
+  // Allow leading dot like ".50" -> "0.50" or ".5k" -> "0.5k"
   if (cleaned.startsWith(".")) {
     cleaned = `0${cleaned}`;
   }
 
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(cleaned);
+  const match = /^(\d+)(?:\.(\d+))?([kK])?$/.exec(cleaned);
   if (!match) {
     return null;
   }
 
   const wholePart = Number.parseInt(match[1] ?? "0", 10);
   const fracRaw = match[2] ?? "";
-  const fracPart = fracRaw.length === 0
-    ? 0
-    : Number.parseInt(fracRaw.padEnd(2, "0"), 10);
+  const hasK = Boolean(match[3]);
 
   if (!Number.isSafeInteger(wholePart)) {
     return null;
   }
 
-  const minor = wholePart * 100 + fracPart;
+  let minor: number;
+  if (hasK) {
+    if (fracRaw.length > 5) {
+      return null;
+    }
+    const fracPart = fracRaw.length === 0
+      ? 0
+      : Number.parseInt(fracRaw.padEnd(5, "0"), 10);
+    minor = wholePart * 100000 + fracPart;
+  } else {
+    if (fracRaw.length > 2) {
+      return null;
+    }
+    const fracPart = fracRaw.length === 0
+      ? 0
+      : Number.parseInt(fracRaw.padEnd(2, "0"), 10);
+    minor = wholePart * 100 + fracPart;
+  }
+
   if (!Number.isSafeInteger(minor)) {
     return null;
   }
@@ -71,6 +88,29 @@ export function parseMoneyInput(
   }
 
   return minor;
+}
+
+/**
+ * Expands `k`/`K` shorthand (e.g. `"5k"` -> `"5000"`, `"5.5k"` -> `"5500"`)
+ * for live input auto-conversion. Returns `null` if the input does not end with `k`/`K`
+ * or is invalid.
+ */
+export function expandMoneyShorthand(
+  raw: string,
+  currencySymbol?: string
+): string | null {
+  const trimmed = raw.trim();
+  if (!/[kK]$/.test(trimmed)) {
+    return null;
+  }
+  const minor = parseMoneyInput(trimmed, {
+    allowZero: true,
+    currencySymbol
+  });
+  if (minor === null) {
+    return null;
+  }
+  return formatInputAmount(minor);
 }
 
 /**

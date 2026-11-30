@@ -4,7 +4,8 @@ import {
   createInitialPlanFromRecurring,
   formatMonthLabel,
   getCurrentMonthKey,
-  isValidMonthKey
+  isValidMonthKey,
+  mergeMissingRecurringPockets
 } from "../src/logic/budget";
 import type { ExpenseEntry, MonthlyPlan, RecurringConfig } from "../src/types";
 
@@ -134,5 +135,56 @@ describe("computeMonthSummary", () => {
     expect(summary.pockets[0]?.remaining).toBe(-100000); // -1,000
     expect(summary.pockets[1]?.remaining).toBe(50000); // +500
     expect(summary.totalRemaining).toBe(-50000); // -1,000 + 500 = -500
+  });
+});
+
+describe("mergeMissingRecurringPockets", () => {
+  it("appends newly added recurring templates without overwriting existing pockets", () => {
+    const plan: MonthlyPlan = {
+      month: "2026-11",
+      baseIncome: 5000000,
+      extraIncomes: [],
+      pockets: [
+        { id: "pkt_rent", name: "Rent (edited)", amount: 1800000, isRecurring: true },
+        { id: "pkt_gift", name: "Gift", amount: 200000, isRecurring: false }
+      ]
+    };
+
+    const recurring: RecurringConfig = {
+      defaultIncome: 6000000,
+      pockets: [
+        { id: "pkt_rent", name: "Rent", amount: 1500000 },
+        { id: "pkt_internet", name: "Internet", amount: 120000 },
+        { id: "pkt_gym", name: "Gym", amount: 150000 }
+      ]
+    };
+
+    const merged = mergeMissingRecurringPockets(plan, recurring);
+    expect(merged.addedCount).toBe(2);
+    expect(merged.plan.baseIncome).toBe(5000000);
+    expect(merged.plan.pockets).toEqual([
+      { id: "pkt_rent", name: "Rent (edited)", amount: 1800000, isRecurring: true },
+      { id: "pkt_gift", name: "Gift", amount: 200000, isRecurring: false },
+      { id: "pkt_internet", name: "Internet", amount: 120000, isRecurring: true },
+      { id: "pkt_gym", name: "Gym", amount: 150000, isRecurring: true }
+    ]);
+  });
+
+  it("returns addedCount 0 when all recurring templates already exist in the month", () => {
+    const plan: MonthlyPlan = {
+      month: "2026-11",
+      baseIncome: 5000000,
+      extraIncomes: [],
+      pockets: [{ id: "pkt_rent", name: "Rent", amount: 1500000, isRecurring: true }]
+    };
+
+    const recurring: RecurringConfig = {
+      defaultIncome: 5000000,
+      pockets: [{ id: "pkt_rent", name: "Rent", amount: 1500000 }]
+    };
+
+    const merged = mergeMissingRecurringPockets(plan, recurring);
+    expect(merged.addedCount).toBe(0);
+    expect(merged.plan).toBe(plan);
   });
 });

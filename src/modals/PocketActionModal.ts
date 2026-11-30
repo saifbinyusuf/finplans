@@ -1,6 +1,7 @@
 import { type App, Modal, Notice } from "obsidian";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import type { MinorUnits, PocketSummary } from "../types";
+import { attachMoneyShorthand } from "./moneyInput";
 
 type PocketActionTab = "expense" | "size";
 
@@ -111,6 +112,7 @@ export class PocketActionModal extends Modal {
         placeholder: "0"
       }
     });
+    attachMoneyShorthand(amountInput, this.currencySymbol);
 
     const noteField = form.createDiv({ cls: "finplans-field" });
     noteField.createEl("label", {
@@ -211,7 +213,7 @@ export class PocketActionModal extends Modal {
       );
     };
     updatePreview();
-    sizeInput.addEventListener("input", updatePreview);
+    attachMoneyShorthand(sizeInput, this.currencySymbol, updatePreview);
 
     const errorEl = form.createDiv({ cls: "finplans-form-error" });
 

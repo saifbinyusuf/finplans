@@ -44,6 +44,10 @@ npm run build
 - [x] `styles.css`
 - [x] Phase 3 verification loop passed & committed
 
+### Post-v1 Enhancements
+- [x] Live `k`/`K` shorthand auto-conversion (`5k` -> `5000`) across all money inputs (`src/logic/money.ts`, `src/modals/moneyInput.ts`)
+- [x] Month 3-dots (`⋮`) menu with `"Refresh template"` to load newly added recurring pockets into any month (`src/logic/budget.ts`, `src/storage/vaultStore.ts`, `src/views/FinPlansView.ts`)
+
 ---
 
 ## Verification & Session Log
@@ -69,3 +73,8 @@ npm run build
 - Built `FinPlansSettingTab` with both declarative Obsidian 1.13+ `getSettingDefinitions()` and `< 1.13.0` `display()` fallback, plus `FinPlansPlugin` entrypoint with debounced vault sync watchers.
 - Styled all views and modals in `styles.css` with Obsidian CSS variables and `>= 44px` mobile touch targets.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (18/18 passed across 3 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — Shorthand Input & Refresh Template
+- Added `k`/`K` shorthand parsing and live auto-conversion (`5k` -> `5000`, `5.5k` -> `5500`) across all monetary inputs via `expandMoneyShorthand` and `attachMoneyShorthand`.
+- Added a month-level `⋮` menu (`Month options`) with `Refresh template` on Home, Start-of-month setup, and editable Past-month views to append missing recurring templates without altering existing pockets, income, or expenses.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (22/22 passed across 3 test files), `npm run build` (`main.js` built cleanly).

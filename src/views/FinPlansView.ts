@@ -12,6 +12,7 @@ import { IncomeActionModal } from "../modals/IncomeActionModal";
 import { PocketActionModal } from "../modals/PocketActionModal";
 import { PocketExpensesModal } from "../modals/PocketExpensesModal";
 import { PocketFormModal } from "../modals/PocketFormModal";
+import { attachMoneyShorthand } from "../modals/moneyInput";
 import type { VaultStore } from "../storage/vaultStore";
 import type {
   MinorUnits,
@@ -173,7 +174,9 @@ export class FinPlansView extends ItemView {
       cls: "finplans-subtitle",
       text: "Fresh month with zero rollover"
     });
-    this.renderHeaderNavIcons(topBar);
+    this.renderHeaderNavIcons(topBar, () => {
+      void this.refreshSetupDraftFromRecurring(draft);
+    });
 
     const card = root.createDiv({ cls: "finplans-setup-card" });
 
@@ -223,7 +226,7 @@ export class FinPlansView extends ItemView {
       });
     };
 
-    incomeEl.addEventListener("input", () => {
+    attachMoneyShorthand(incomeEl, sym, () => {
       draft.incomeInput = incomeEl.value;
       updatePreview();
     });
@@ -288,7 +291,7 @@ export class FinPlansView extends ItemView {
           }
         });
         amtInput.value = item.amountInput;
-        amtInput.addEventListener("input", () => {
+        attachMoneyShorthand(amtInput, sym, () => {
           item.amountInput = amtInput.value;
           updatePreview();
         });
@@ -371,7 +374,10 @@ export class FinPlansView extends ItemView {
     });
   }
 
-  private renderHeaderNavIcons(topBar: HTMLElement): void {
+  private renderHeaderNavIcons(
+    topBar: HTMLElement,
+    onRefreshTemplate?: () => void
+  ): void {
     const navGroup = topBar.createDiv({ cls: "finplans-nav-icons" });
 
     const recurringBtn = navGroup.createEl("button", {
@@ -399,6 +405,80 @@ export class FinPlansView extends ItemView {
       this.route = { kind: "history-list" };
       void this.render();
     });
+
+    if (onRefreshTemplate) {
+      const moreBtn = navGroup.createEl("button", {
+        cls: "finplans-icon-btn",
+        attr: {
+          type: "button",
+          "aria-label": "Month options"
+        }
+      });
+      setIcon(moreBtn, "more-vertical");
+      moreBtn.addEventListener("click", (evt) => {
+        this.openMonthMenu(evt, onRefreshTemplate);
+      });
+    }
+  }
+
+  private openMonthMenu(evt: MouseEvent, onRefreshTemplate: () => void): void {
+    const menu = new Menu();
+    menu.addItem((item) => {
+      item
+        .setTitle("Refresh template")
+        .setIcon("refresh-cw")
+        .onClick(onRefreshTemplate);
+    });
+    menu.showAtMouseEvent(evt);
+  }
+
+  private async refreshSetupDraftFromRecurring(draft: SetupDraft): Promise<void> {
+    try {
+      const recurring = await this.store.loadRecurring();
+      const existingIds = new Set(draft.pockets.map((p) => p.id));
+      const missing = recurring.pockets.filter((t) => !existingIds.has(t.id));
+
+      for (const template of missing) {
+        draft.pockets.push({
+          id: template.id,
+          name: template.name,
+          amountInput: formatInputAmount(template.amount),
+          isRecurring: true
+        });
+      }
+
+      if (missing.length === 0) {
+        new Notice("All recurring pockets are already in this month.");
+        return;
+      }
+
+      new Notice(
+        missing.length === 1
+          ? "Added 1 recurring pocket."
+          : `Added ${missing.length} recurring pockets.`
+      );
+      await this.render();
+    } catch (err) {
+      new Notice(err instanceof Error ? err.message : "Failed to refresh template.");
+    }
+  }
+
+  private async refreshMonthFromRecurring(month: string): Promise<void> {
+    try {
+      const { addedCount } = await this.store.refreshMonthFromRecurring(month);
+      if (addedCount === 0) {
+        new Notice("All recurring pockets are already in this month.");
+        return;
+      }
+      new Notice(
+        addedCount === 1
+          ? "Added 1 recurring pocket."
+          : `Added ${addedCount} recurring pockets.`
+      );
+      await this.render();
+    } catch (err) {
+      new Notice(err instanceof Error ? err.message : "Failed to refresh template.");
+    }
   }
 
   private renderMonthWorkspace(
@@ -439,13 +519,35 @@ export class FinPlansView extends ItemView {
         this.route = { kind: "home" };
         void this.render();
       });
+
+      const topBar = root.createDiv({ cls: "finplans-topbar" });
+      topBar.createEl("h2", {
+        cls: "finplans-month-title",
+        text: formatMonthLabel(plan.month)
+      });
+      const navGroup = topBar.createDiv({ cls: "finplans-nav-icons" });
+      const moreBtn = navGroup.createEl("button", {
+        cls: "finplans-icon-btn",
+        attr: {
+          type: "button",
+          "aria-label": "Month options"
+        }
+      });
+      setIcon(moreBtn, "more-vertical");
+      moreBtn.addEventListener("click", (evt) => {
+        this.openMonthMenu(evt, () => {
+          void this.refreshMonthFromRecurring(plan.month);
+        });
+      });
     } else {
       const topBar = root.createDiv({ cls: "finplans-topbar" });
       topBar.createEl("h2", {
         cls: "finplans-month-title",
         text: formatMonthLabel(plan.month)
       });
-      this.renderHeaderNavIcons(topBar);
+      this.renderHeaderNavIcons(topBar, () => {
+        void this.refreshMonthFromRecurring(plan.month);
+      });
     }
 
     // Summary header: Income (tappable) | Unallocated | Total remaining
@@ -778,6 +880,7 @@ export class FinPlansView extends ItemView {
     incomeInput.value = recurring.defaultIncome > 0
       ? formatInputAmount(recurring.defaultIncome)
       : "";
+    attachMoneyShorthand(incomeInput, sym);
 
     const saveIncomeBtn = incomeForm.createEl("button", {
       cls: "mod-cta finplans-btn-compact",
