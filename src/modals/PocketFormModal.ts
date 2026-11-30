@@ -1,7 +1,7 @@
 import { type App, Modal, Notice } from "obsidian";
 import { formatInputAmount, parseMoneyInput } from "../logic/money";
 import type { MinorUnits } from "../types";
-import { attachMoneyShorthand } from "./moneyInput";
+import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
 
 export type PocketFormConfig =
   | {
@@ -70,6 +70,7 @@ export class PocketFormModal extends Modal {
         placeholder: "Groceries, rent, dining..."
       }
     });
+    attachKeyboardSafeFocus(nameInput, nameField);
 
     if (this.config.mode === "rename-pocket") {
       nameInput.value = this.config.initialName;
@@ -104,6 +105,20 @@ export class PocketFormModal extends Modal {
         amountInput.value = formatInputAmount(this.config.initialAmount);
       }
       attachMoneyShorthand(amountInput, this.currencySymbol);
+    }
+
+    if (amountInput) {
+      const targetAmountInput = amountInput;
+      nameInput.addEventListener("keydown", (evt) => {
+        if (
+          evt.key === "Enter" &&
+          nameInput.value.trim() !== "" &&
+          targetAmountInput.value.trim() === ""
+        ) {
+          evt.preventDefault();
+          targetAmountInput.focus();
+        }
+      });
     }
 
     let recurringCheckbox: HTMLInputElement | null = null;

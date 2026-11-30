@@ -8,7 +8,7 @@ import type {
   MonthlyPlan,
   TimeFormat
 } from "../types";
-import { attachMoneyShorthand } from "./moneyInput";
+import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
 
 type IncomeActionTab = "add" | "change";
 
@@ -148,6 +148,7 @@ export class IncomeActionModal extends Modal {
         placeholder: "Freelance, bonus, refund..."
       }
     });
+    attachKeyboardSafeFocus(noteInput, noteField);
 
     const errorEl = form.createDiv({ cls: "finplans-form-error" });
 

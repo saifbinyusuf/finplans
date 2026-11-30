@@ -8,7 +8,7 @@ import type {
   TimeFormat
 } from "../types";
 
-const MONTH_NAMES = [
+export const MONTH_NAMES = [
   "January",
   "February",
   "March",
@@ -23,6 +23,8 @@ const MONTH_NAMES = [
   "December"
 ] as const;
 
+export type MonthKind = "upcoming" | "current" | "past";
+
 /** Validates a calendar month key in `YYYY-MM` format. */
 export function isValidMonthKey(month: string): boolean {
   const match = /^(\d{4})-(\d{2})$/.exec(month);
@@ -31,6 +33,73 @@ export function isValidMonthKey(month: string): boolean {
   }
   const monthNum = Number.parseInt(match[2] ?? "0", 10);
   return monthNum >= 1 && monthNum <= 12;
+}
+
+/** Builds a `YYYY-MM` month key from a year and 0-based month index (0..11). */
+export function buildMonthKey(year: number, monthIndex0: number): string {
+  const safeMonth = Math.max(0, Math.min(11, Math.trunc(monthIndex0)));
+  return `${year}-${String(safeMonth + 1).padStart(2, "0")}`;
+}
+
+/** Parses `YYYY-MM` into `{ year, monthIndex }` (0..11) or returns null if invalid. */
+export function parseMonthKey(
+  monthKey: string
+): { year: number; monthIndex: number } | null {
+  if (!isValidMonthKey(monthKey)) {
+    return null;
+  }
+  const [yearStr, monthStr] = monthKey.split("-");
+  const year = Number.parseInt(yearStr ?? "", 10);
+  const monthIndex = Number.parseInt(monthStr ?? "", 10) - 1;
+  if (!Number.isFinite(year) || monthIndex < 0 || monthIndex > 11) {
+    return null;
+  }
+  return { year, monthIndex };
+}
+
+/** Advances a `YYYY-MM` key by one calendar month. */
+export function getNextMonthKey(monthKey: string): string {
+  const parsed = parseMonthKey(monthKey);
+  if (!parsed) {
+    return monthKey;
+  }
+  if (parsed.monthIndex === 11) {
+    return buildMonthKey(parsed.year + 1, 0);
+  }
+  return buildMonthKey(parsed.year, parsed.monthIndex + 1);
+}
+
+/**
+ * Picks the smartest default month key when planning a new month:
+ * current month if uncreated, otherwise the first uncreated upcoming month.
+ */
+export function getDefaultNewMonthKey(
+  existingMonths: string[],
+  currentMonth: string
+): string {
+  const existingSet = new Set(existingMonths);
+  if (!existingSet.has(currentMonth)) {
+    return currentMonth;
+  }
+  let candidate = getNextMonthKey(currentMonth);
+  for (let i = 0; i < 120; i++) {
+    if (!existingSet.has(candidate)) {
+      return candidate;
+    }
+    candidate = getNextMonthKey(candidate);
+  }
+  return candidate;
+}
+
+/** Classifies a `YYYY-MM` key relative to the current calendar month. */
+export function classifyMonth(monthKey: string, currentMonth: string): MonthKind {
+  if (monthKey > currentMonth) {
+    return "upcoming";
+  }
+  if (monthKey < currentMonth) {
+    return "past";
+  }
+  return "current";
 }
 
 /** Returns the local calendar month key (`YYYY-MM`). */

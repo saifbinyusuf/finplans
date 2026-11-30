@@ -1,5 +1,6 @@
 import { type App, TFile, TFolder, normalizePath } from "obsidian";
 import {
+  formatMonthLabel,
   generateRandomChars,
   generateShortId,
   isValidMonthKey,
@@ -159,6 +160,54 @@ export class VaultStore {
   async saveMonthPlan(plan: MonthlyPlan): Promise<void> {
     const content = serializePlanMarkdown(plan, this.getMoneyFormatOptions(false));
     await this.writeTextFile(this.getPlanPath(plan.month), content);
+  }
+
+  async createMonthPlan(plan: MonthlyPlan): Promise<void> {
+    if (!isValidMonthKey(plan.month)) {
+      throw new Error(`Invalid month key: ${plan.month}`);
+    }
+    if (this.hasMonthPlan(plan.month)) {
+      throw new Error(`${formatMonthLabel(plan.month)} already exists.`);
+    }
+    await this.saveMonthPlan(plan);
+  }
+
+  async renameMonth(oldMonth: string, newMonth: string): Promise<MonthlyPlan> {
+    if (!isValidMonthKey(newMonth)) {
+      throw new Error(`Invalid month key: ${newMonth}`);
+    }
+    if (oldMonth === newMonth) {
+      return this.requireMonthPlan(oldMonth);
+    }
+    if (this.hasMonthPlan(newMonth)) {
+      throw new Error(`${formatMonthLabel(newMonth)} already exists.`);
+    }
+    const targetPath = this.getMonthFolderPath(newMonth);
+    if (this.app.vault.getAbstractFileByPath(targetPath) !== null) {
+      throw new Error(`Folder for ${formatMonthLabel(newMonth)} already exists.`);
+    }
+
+    const oldFolder = this.app.vault.getAbstractFileByPath(this.getMonthFolderPath(oldMonth));
+    if (!(oldFolder instanceof TFolder)) {
+      throw new Error(`No folder found for ${oldMonth}.`);
+    }
+
+    await this.app.fileManager.renameFile(oldFolder, targetPath);
+
+    const movedPlan = await this.requireMonthPlan(newMonth);
+    const updated: MonthlyPlan = {
+      ...movedPlan,
+      month: newMonth
+    };
+    await this.saveMonthPlan(updated);
+    return updated;
+  }
+
+  async deleteMonth(month: string): Promise<void> {
+    const folder = this.app.vault.getAbstractFileByPath(this.getMonthFolderPath(month));
+    if (folder instanceof TFolder) {
+      await this.app.fileManager.trashFile(folder);
+    }
   }
 
   async loadMonthExpenses(month: string): Promise<ExpenseEntry[]> {

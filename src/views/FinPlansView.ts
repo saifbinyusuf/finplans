@@ -1,13 +1,19 @@
 import { ItemView, Menu, Notice, type WorkspaceLeaf, setIcon } from "obsidian";
 import {
+  MONTH_NAMES,
+  buildMonthKey,
+  classifyMonth,
   computeMonthSummary,
   createInitialPlanFromRecurring,
   formatMonthLabel,
   generateShortId,
   getCurrentMonthKey,
-  orderPocketSummaries
+  getDefaultNewMonthKey,
+  orderPocketSummaries,
+  parseMonthKey
 } from "../logic/budget";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
+import { ChangeMonthModal } from "../modals/ChangeMonthModal";
 import { ConfirmDeleteModal } from "../modals/ConfirmDeleteModal";
 import { IncomeActionModal } from "../modals/IncomeActionModal";
 import { PocketActionModal } from "../modals/PocketActionModal";
@@ -29,9 +35,10 @@ export const VIEW_TYPE_FINPLANS = "finplans-view";
 
 type ViewRoute =
   | { kind: "home" }
+  | { kind: "setup"; initialMonth?: string; fromMonths?: boolean }
   | { kind: "recurring" }
-  | { kind: "history-list" }
-  | { kind: "history-month"; month: string };
+  | { kind: "months-list" }
+  | { kind: "month"; month: string };
 
 interface SetupDraft {
   month: string;
@@ -47,10 +54,10 @@ interface SetupDraft {
 
 /**
  * Main FinPlans ItemView hosting:
- * - Start-of-month setup (when current month's plan.md does not exist yet)
- * - Monthly Home workspace (3 summary cards + pocket list + add pocket)
- * - Recurring templates manager (sub-view)
- * - History month browser & editable past-month workspace (sub-views)
+ * - Start-of-month / Plan-month setup (with selectable Month + Year & duplicate guard)
+ * - Monthly workspace (summary cards, pocket cards, ⋮ month/pocket menus, FAB)
+ * - Recurring templates manager (sub-view with FAB)
+ * - View months browser (Upcoming / Current / Past outcomes + FAB to plan a month)
  */
 export class FinPlansView extends ItemView {
   private route: ViewRoute = { kind: "home" };
@@ -89,20 +96,42 @@ export class FinPlansView extends ItemView {
       const activeEl = this.contentEl.doc.activeElement;
       if (
         activeEl !== null &&
-        (activeEl.instanceOf(HTMLInputElement) || activeEl.instanceOf(HTMLTextAreaElement)) &&
+        (activeEl.instanceOf(HTMLInputElement) ||
+          activeEl.instanceOf(HTMLTextAreaElement) ||
+          activeEl.instanceOf(HTMLSelectElement)) &&
         this.contentEl.contains(activeEl)
       ) {
         return;
       }
       if (
-        this.route.kind === "home" &&
-        this.setupDraft !== null &&
-        !this.store.hasMonthPlan(getCurrentMonthKey())
+        (this.route.kind === "home" &&
+          this.setupDraft !== null &&
+          !this.store.hasMonthPlan(getCurrentMonthKey())) ||
+        (this.route.kind === "setup" && this.setupDraft !== null)
       ) {
         return;
       }
     }
     await this.render();
+  }
+
+  private createViewShell(container: HTMLElement, extraRootClass?: string): HTMLElement {
+    container.empty();
+    const scroll = container.createDiv({ cls: "finplans-scroll" });
+    const rootCls = extraRootClass ? `finplans-root ${extraRootClass}` : "finplans-root";
+    return scroll.createDiv({ cls: rootCls });
+  }
+
+  private renderFab(container: HTMLElement, ariaLabel: string, onClick: () => void): void {
+    const fab = container.createEl("button", {
+      cls: "finplans-fab mod-cta",
+      attr: {
+        type: "button",
+        "aria-label": ariaLabel
+      }
+    });
+    setIcon(fab, "plus");
+    fab.addEventListener("click", onClick);
   }
 
   private async render(): Promise<void> {
@@ -119,13 +148,26 @@ export class FinPlansView extends ItemView {
       }
 
       if (!plan) {
-        await this.renderMonthSetup(container, currentMonth, gen);
+        await this.renderMonthSetup(container, currentMonth, false, gen);
         return;
       }
 
       this.setupDraft = null;
       const summary = computeMonthSummary(plan, expenses);
-      this.renderMonthWorkspace(container, plan, summary, false);
+      this.renderMonthWorkspace(container, plan, summary, currentMonth);
+      return;
+    }
+
+    if (this.route.kind === "setup") {
+      const existingMonths = this.store.listAvailableMonths();
+      const targetMonth =
+        this.route.initialMonth ?? getDefaultNewMonthKey(existingMonths, currentMonth);
+      await this.renderMonthSetup(
+        container,
+        targetMonth,
+        this.route.fromMonths ?? true,
+        gen
+      );
       return;
     }
 
@@ -134,45 +176,42 @@ export class FinPlansView extends ItemView {
       return;
     }
 
-    if (this.route.kind === "history-list") {
-      await this.renderHistoryListView(container, currentMonth, gen);
+    if (this.route.kind === "months-list") {
+      await this.renderMonthsListView(container, currentMonth, gen);
       return;
     }
 
-    if (this.route.kind === "history-month") {
+    if (this.route.kind === "month") {
       const targetMonth = this.route.month;
       const { plan, expenses } = await this.store.loadMonthData(targetMonth);
       if (gen !== this.renderGeneration) {
         return;
       }
       if (!plan) {
-        this.route = { kind: "history-list" };
-        await this.renderHistoryListView(container, currentMonth, gen);
+        this.route = { kind: "months-list" };
+        await this.renderMonthsListView(container, currentMonth, gen);
         return;
       }
       const summary = computeMonthSummary(plan, expenses);
-      this.renderMonthWorkspace(container, plan, summary, true);
+      this.renderMonthWorkspace(container, plan, summary, currentMonth);
     }
   }
 
   private async renderMonthSetup(
     container: HTMLElement,
-    month: string,
+    defaultMonth: string,
+    fromMonths: boolean,
     gen: number
   ): Promise<void> {
     const rootFolder = this.store.getRootPath();
-    if (
-      !this.setupDraft ||
-      this.setupDraft.month !== month ||
-      this.setupDraft.rootFolder !== rootFolder
-    ) {
+    if (!this.setupDraft || this.setupDraft.rootFolder !== rootFolder) {
       const recurring = await this.store.loadRecurring();
       if (gen !== this.renderGeneration) {
         return;
       }
-      const initial = createInitialPlanFromRecurring(month, recurring);
+      const initial = createInitialPlanFromRecurring(defaultMonth, recurring);
       this.setupDraft = {
-        month,
+        month: defaultMonth,
         rootFolder,
         incomeInput: initial.baseIncome > 0 ? formatInputAmount(initial.baseIncome) : "",
         pockets: initial.pockets.map((p) => ({
@@ -187,26 +226,107 @@ export class FinPlansView extends ItemView {
     const draft = this.setupDraft;
     const exactFormat = this.store.getMoneyFormatOptions(false);
     const sym = exactFormat.currencySymbol;
+    const existingMonths = this.store.listAvailableMonths();
+    const existingSet = new Set(existingMonths);
+    const currentMonth = getCurrentMonthKey();
 
-    container.empty();
-    const root = container.createDiv({ cls: "finplans-root" });
+    const root = this.createViewShell(container, "finplans-root-form");
 
-    // Top bar with Recurring + History icons
+    // Top bar
     const topBar = root.createDiv({ cls: "finplans-topbar" });
-    const titleGroup = topBar.createDiv({ cls: "finplans-title-group" });
-    titleGroup.createEl("h2", {
-      cls: "finplans-month-title",
-      text: `Set up ${formatMonthLabel(month)}`
-    });
-    titleGroup.createDiv({
-      cls: "finplans-subtitle",
-      text: "Fresh month with zero rollover"
-    });
-    this.renderHeaderNavIcons(topBar, () => {
-      void this.refreshSetupDraftFromRecurring(draft);
-    });
+    if (fromMonths) {
+      const backWrap = topBar.createDiv({ cls: "finplans-back-header" });
+      const backBtn = backWrap.createEl("button", {
+        cls: "finplans-icon-btn",
+        attr: {
+          type: "button",
+          "aria-label": "Back to months"
+        }
+      });
+      setIcon(backBtn, "arrow-left");
+      backBtn.addEventListener("click", () => {
+        this.setupDraft = null;
+        this.route = { kind: "months-list" };
+        void this.render();
+      });
+      const titleGroup = backWrap.createDiv({ cls: "finplans-title-group" });
+      titleGroup.createEl("h2", {
+        cls: "finplans-month-title",
+        text: "Plan new month"
+      });
+      titleGroup.createDiv({
+        cls: "finplans-subtitle",
+        text: "Fresh month with zero rollover"
+      });
+    } else {
+      const titleGroup = topBar.createDiv({ cls: "finplans-title-group" });
+      titleGroup.createEl("h2", {
+        cls: "finplans-month-title",
+        text: `Set up ${formatMonthLabel(draft.month)}`
+      });
+      titleGroup.createDiv({
+        cls: "finplans-subtitle",
+        text: "Fresh month with zero rollover"
+      });
+      this.renderHeaderNavIcons(topBar, () => {
+        void this.refreshSetupDraftFromRecurring(draft);
+      });
+    }
 
     const card = root.createDiv({ cls: "finplans-setup-card" });
+
+    // Month + Year picker
+    const parsedDraftMonth = parseMonthKey(draft.month);
+    const nowYear = new Date().getFullYear();
+    const selectedYear = parsedDraftMonth?.year ?? nowYear;
+    const selectedMonthIdx = parsedDraftMonth?.monthIndex ?? new Date().getMonth();
+
+    const pickerRow = card.createDiv({ cls: "finplans-month-picker-row" });
+
+    const monthField = pickerRow.createDiv({ cls: "finplans-field" });
+    monthField.createEl("label", {
+      cls: "finplans-label",
+      text: "Month",
+      attr: { for: "finplans-setup-month" }
+    });
+    const monthSelect = monthField.createEl("select", {
+      cls: "finplans-select",
+      attr: { id: "finplans-setup-month" }
+    });
+    for (let i = 0; i < MONTH_NAMES.length; i++) {
+      const name = MONTH_NAMES[i] ?? "";
+      const opt = monthSelect.createEl("option", {
+        text: name,
+        attr: { value: String(i) }
+      });
+      if (i === selectedMonthIdx) {
+        opt.selected = true;
+      }
+    }
+
+    const yearField = pickerRow.createDiv({ cls: "finplans-field" });
+    yearField.createEl("label", {
+      cls: "finplans-label",
+      text: "Year",
+      attr: { for: "finplans-setup-year" }
+    });
+    const yearSelect = yearField.createEl("select", {
+      cls: "finplans-select",
+      attr: { id: "finplans-setup-year" }
+    });
+    const minYear = Math.min(nowYear, selectedYear) - 5;
+    const maxYear = Math.max(nowYear, selectedYear) + 5;
+    for (let y = minYear; y <= maxYear; y++) {
+      const opt = yearSelect.createEl("option", {
+        text: String(y),
+        attr: { value: String(y) }
+      });
+      if (y === selectedYear) {
+        opt.selected = true;
+      }
+    }
+
+    const duplicateSlot = card.createDiv();
 
     // Expected income input
     const incomeField = card.createDiv({ cls: "finplans-field" });
@@ -349,7 +469,47 @@ export class FinPlansView extends ItemView {
       attr: { type: "button" }
     });
 
+    const syncSelectedMonth = (): void => {
+      const y = Number.parseInt(yearSelect.value, 10);
+      const m = Number.parseInt(monthSelect.value, 10);
+      draft.month = buildMonthKey(y, m);
+      duplicateSlot.empty();
+
+      const isDup = existingSet.has(draft.month);
+      if (isDup) {
+        const dupBanner = duplicateSlot.createDiv({ cls: "finplans-duplicate-banner" });
+        dupBanner.createSpan({
+          cls: "finplans-duplicate-text",
+          text: `${formatMonthLabel(draft.month)} already exists.`
+        });
+        const openBtn = dupBanner.createEl("button", {
+          cls: "finplans-chip-btn",
+          text: `Open ${formatMonthLabel(draft.month)}`,
+          attr: { type: "button" }
+        });
+        openBtn.addEventListener("click", () => {
+          const target = draft.month;
+          this.setupDraft = null;
+          this.route = target === currentMonth
+            ? { kind: "home" }
+            : { kind: "month", month: target };
+          void this.render();
+        });
+      }
+
+      startBtn.disabled = isDup;
+      startBtn.setText(`Start ${formatMonthLabel(draft.month)}`);
+    };
+
+    monthSelect.addEventListener("change", syncSelectedMonth);
+    yearSelect.addEventListener("change", syncSelectedMonth);
+    syncSelectedMonth();
+
     startBtn.addEventListener("click", () => {
+      if (existingSet.has(draft.month)) {
+        return;
+      }
+
       const incomeMinor = parseMoneyInput(draft.incomeInput || "0", {
         allowZero: true,
         currencySymbol: sym
@@ -383,14 +543,18 @@ export class FinPlansView extends ItemView {
 
       void (async () => {
         try {
+          const targetMonth = draft.month;
           const newPlan: MonthlyPlan = {
-            month,
+            month: targetMonth,
             baseIncome: incomeMinor,
             extraIncomes: [],
             pockets
           };
-          await this.store.saveMonthPlan(newPlan);
+          await this.store.createMonthPlan(newPlan);
           this.setupDraft = null;
+          this.route = targetMonth === currentMonth
+            ? { kind: "home" }
+            : { kind: "month", month: targetMonth };
           await this.render();
         } catch (err) {
           startBtn.disabled = false;
@@ -404,7 +568,7 @@ export class FinPlansView extends ItemView {
 
   private renderHeaderNavIcons(
     topBar: HTMLElement,
-    onRefreshTemplate?: () => void
+    onRefreshTemplate: () => void
   ): void {
     const navGroup = topBar.createDiv({ cls: "finplans-nav-icons" });
 
@@ -421,35 +585,33 @@ export class FinPlansView extends ItemView {
       void this.render();
     });
 
-    const historyBtn = navGroup.createEl("button", {
+    const monthsBtn = navGroup.createEl("button", {
       cls: "finplans-icon-btn",
       attr: {
         type: "button",
-        "aria-label": "History"
+        "aria-label": "View months"
       }
     });
-    setIcon(historyBtn, "history");
-    historyBtn.addEventListener("click", () => {
-      this.route = { kind: "history-list" };
+    setIcon(monthsBtn, "calendar");
+    monthsBtn.addEventListener("click", () => {
+      this.route = { kind: "months-list" };
       void this.render();
     });
 
-    if (onRefreshTemplate) {
-      const moreBtn = navGroup.createEl("button", {
-        cls: "finplans-icon-btn",
-        attr: {
-          type: "button",
-          "aria-label": "Month options"
-        }
-      });
-      setIcon(moreBtn, "more-vertical");
-      moreBtn.addEventListener("click", (evt) => {
-        this.openMonthMenu(evt, onRefreshTemplate);
-      });
-    }
+    const moreBtn = navGroup.createEl("button", {
+      cls: "finplans-icon-btn",
+      attr: {
+        type: "button",
+        "aria-label": "Month options"
+      }
+    });
+    setIcon(moreBtn, "more-vertical");
+    moreBtn.addEventListener("click", (evt) => {
+      this.openSetupMonthMenu(evt, onRefreshTemplate);
+    });
   }
 
-  private openMonthMenu(evt: MouseEvent, onRefreshTemplate: () => void): void {
+  private openSetupMonthMenu(evt: MouseEvent, onRefreshTemplate: () => void): void {
     const menu = new Menu();
     menu.addItem((item) => {
       item
@@ -457,6 +619,78 @@ export class FinPlansView extends ItemView {
         .setIcon("refresh-cw")
         .onClick(onRefreshTemplate);
     });
+    menu.showAtMouseEvent(evt);
+  }
+
+  private openMonthMenu(
+    evt: MouseEvent,
+    plan: MonthlyPlan,
+    summary: MonthBudgetSummary,
+    currentMonth: string
+  ): void {
+    const menu = new Menu();
+
+    menu.addItem((item) => {
+      item
+        .setTitle("Refresh template")
+        .setIcon("refresh-cw")
+        .onClick(() => {
+          void this.refreshMonthFromRecurring(plan.month);
+        });
+    });
+
+    menu.addItem((item) => {
+      item
+        .setTitle("Change month")
+        .setIcon("calendar")
+        .onClick(() => {
+          const existingMonths = this.store.listAvailableMonths();
+          new ChangeMonthModal(this.app, plan.month, existingMonths, async (newMonth) => {
+            await this.store.renameMonth(plan.month, newMonth);
+            new Notice(`Moved to ${formatMonthLabel(newMonth)}.`);
+            this.route = newMonth === currentMonth
+              ? { kind: "home" }
+              : { kind: "month", month: newMonth };
+            await this.render();
+          }).open();
+        });
+    });
+
+    menu.addSeparator();
+
+    menu.addItem((item) => {
+      item
+        .setTitle("Delete month")
+        .setIcon("trash-2")
+        .setWarning(true)
+        .onClick(() => {
+          let totalExpenses = 0;
+          for (const p of summary.pockets) {
+            totalExpenses += p.expenseCount;
+          }
+          const expenseSuffix = totalExpenses === 1
+            ? "1 logged expense"
+            : `${totalExpenses} logged expenses`;
+          const msg = totalExpenses > 0
+            ? `Delete ${formatMonthLabel(plan.month)}? This will also move ${expenseSuffix} to trash.`
+            : `Delete ${formatMonthLabel(plan.month)}?`;
+
+          new ConfirmDeleteModal(this.app, {
+            title: "Delete month",
+            message: msg,
+            confirmLabel: "Delete month",
+            onConfirm: async () => {
+              await this.store.deleteMonth(plan.month);
+              new Notice(`Deleted ${formatMonthLabel(plan.month)}.`);
+              this.route = plan.month === currentMonth
+                ? { kind: "home" }
+                : { kind: "months-list" };
+              await this.render();
+            }
+          }).open();
+        });
+    });
+
     menu.showAtMouseEvent(evt);
   }
 
@@ -509,35 +743,62 @@ export class FinPlansView extends ItemView {
     }
   }
 
+  private renderMonthTitleButton(topBar: HTMLElement, month: string): void {
+    const titleBtn = topBar.createEl("button", {
+      cls: "finplans-month-title-btn",
+      attr: {
+        type: "button",
+        "aria-label": "View all months"
+      }
+    });
+    titleBtn.createSpan({
+      cls: "finplans-month-title",
+      text: formatMonthLabel(month)
+    });
+    const chevron = titleBtn.createSpan({ cls: "finplans-month-title-chevron" });
+    setIcon(chevron, "chevron-down");
+    titleBtn.addEventListener("click", () => {
+      this.route = { kind: "months-list" };
+      void this.render();
+    });
+  }
+
   private renderMonthWorkspace(
     container: HTMLElement,
     plan: MonthlyPlan,
     summary: MonthBudgetSummary,
-    isPastMonth: boolean
+    currentMonth: string
   ): void {
     const settings = this.store.getCurrentSettings();
     const cardFormat = this.store.getMoneyFormatOptions(true);
     const exactFormat = this.store.getMoneyFormatOptions(false);
     const sym = exactFormat.currencySymbol;
-    container.empty();
 
-    const root = container.createDiv({ cls: "finplans-root" });
+    const monthKind = classifyMonth(plan.month, currentMonth);
+    const isPastMonth = monthKind === "past";
 
-    if (isPastMonth) {
-      const banner = root.createDiv({ cls: "finplans-past-banner" });
+    const root = this.createViewShell(container);
+
+    if (monthKind !== "current") {
+      const bannerCls = monthKind === "upcoming"
+        ? "finplans-past-banner is-upcoming"
+        : "finplans-past-banner";
+      const banner = root.createDiv({ cls: bannerCls });
       banner.createSpan({
         cls: "finplans-past-banner-text",
-        text: `Viewing past month: ${formatMonthLabel(plan.month)}`
+        text: monthKind === "upcoming"
+          ? `Viewing upcoming month: ${formatMonthLabel(plan.month)}`
+          : `Viewing past month: ${formatMonthLabel(plan.month)}`
       });
       const bannerActions = banner.createDiv({ cls: "finplans-past-banner-actions" });
 
-      const backHistoryBtn = bannerActions.createEl("button", {
+      const allMonthsBtn = bannerActions.createEl("button", {
         cls: "finplans-chip-btn",
-        text: "Back to history",
+        text: "All months",
         attr: { type: "button" }
       });
-      backHistoryBtn.addEventListener("click", () => {
-        this.route = { kind: "history-list" };
+      allMonthsBtn.addEventListener("click", () => {
+        this.route = { kind: "months-list" };
         void this.render();
       });
 
@@ -550,36 +811,51 @@ export class FinPlansView extends ItemView {
         this.route = { kind: "home" };
         void this.render();
       });
+    }
 
-      const topBar = root.createDiv({ cls: "finplans-topbar" });
-      topBar.createEl("h2", {
-        cls: "finplans-month-title",
-        text: formatMonthLabel(plan.month)
-      });
-      const navGroup = topBar.createDiv({ cls: "finplans-nav-icons" });
-      const moreBtn = navGroup.createEl("button", {
+    const topBar = root.createDiv({ cls: "finplans-topbar" });
+    this.renderMonthTitleButton(topBar, plan.month);
+
+    const navGroup = topBar.createDiv({ cls: "finplans-nav-icons" });
+    if (monthKind === "current") {
+      const recurringBtn = navGroup.createEl("button", {
         cls: "finplans-icon-btn",
         attr: {
           type: "button",
-          "aria-label": "Month options"
+          "aria-label": "Recurring templates"
         }
       });
-      setIcon(moreBtn, "more-vertical");
-      moreBtn.addEventListener("click", (evt) => {
-        this.openMonthMenu(evt, () => {
-          void this.refreshMonthFromRecurring(plan.month);
-        });
+      setIcon(recurringBtn, "repeat");
+      recurringBtn.addEventListener("click", () => {
+        this.route = { kind: "recurring" };
+        void this.render();
       });
-    } else {
-      const topBar = root.createDiv({ cls: "finplans-topbar" });
-      topBar.createEl("h2", {
-        cls: "finplans-month-title",
-        text: formatMonthLabel(plan.month)
+
+      const monthsBtn = navGroup.createEl("button", {
+        cls: "finplans-icon-btn",
+        attr: {
+          type: "button",
+          "aria-label": "View months"
+        }
       });
-      this.renderHeaderNavIcons(topBar, () => {
-        void this.refreshMonthFromRecurring(plan.month);
+      setIcon(monthsBtn, "calendar");
+      monthsBtn.addEventListener("click", () => {
+        this.route = { kind: "months-list" };
+        void this.render();
       });
     }
+
+    const moreBtn = navGroup.createEl("button", {
+      cls: "finplans-icon-btn",
+      attr: {
+        type: "button",
+        "aria-label": "Month options"
+      }
+    });
+    setIcon(moreBtn, "more-vertical");
+    moreBtn.addEventListener("click", (evt) => {
+      this.openMonthMenu(evt, plan, summary, currentMonth);
+    });
 
     // Summary header: Income (tappable) | Unallocated | Total remaining
     const summaryGrid = root.createDiv({ cls: "finplans-summary-grid" });
@@ -642,7 +918,7 @@ export class FinPlansView extends ItemView {
     if (summary.pockets.length === 0) {
       pocketsContainer.createDiv({
         cls: "finplans-empty-state",
-        text: "No pockets yet. Add your first expense pocket below."
+        text: "No pockets yet. Tap + to add your first expense pocket."
       });
     } else {
       const orderedPockets = settings.fadeEmptyPockets
@@ -661,14 +937,8 @@ export class FinPlansView extends ItemView {
       }
     }
 
-    // Bottom "+ Add pocket" button
-    const footer = root.createDiv({ cls: "finplans-footer-actions" });
-    const addPocketBtn = footer.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: "+ Add pocket",
-      attr: { type: "button" }
-    });
-    addPocketBtn.addEventListener("click", () => {
+    // Floating "+" bubble (FAB) to add a pocket
+    this.renderFab(container, "Add pocket", () => {
       new PocketFormModal(this.app, sym, {
         mode: "add-month-pocket",
         title: "Add pocket",
@@ -888,8 +1158,7 @@ export class FinPlansView extends ItemView {
 
     const exactFormat = this.store.getMoneyFormatOptions(false);
     const sym = exactFormat.currencySymbol;
-    container.empty();
-    const root = container.createDiv({ cls: "finplans-root" });
+    const root = this.createViewShell(container, "finplans-root-form");
 
     const topBar = root.createDiv({ cls: "finplans-topbar" });
     const backWrap = topBar.createDiv({ cls: "finplans-back-header" });
@@ -972,7 +1241,7 @@ export class FinPlansView extends ItemView {
     if (recurring.pockets.length === 0) {
       list.createDiv({
         cls: "finplans-empty-state",
-        text: "No recurring pocket templates yet."
+        text: "No recurring pocket templates yet. Tap + to add one."
       });
     } else {
       for (const template of recurring.pockets) {
@@ -1035,13 +1304,7 @@ export class FinPlansView extends ItemView {
       }
     }
 
-    const footer = root.createDiv({ cls: "finplans-footer-actions" });
-    const addBtn = footer.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: "+ Add recurring pocket",
-      attr: { type: "button" }
-    });
-    addBtn.addEventListener("click", () => {
+    this.renderFab(container, "Add recurring pocket", () => {
       new PocketFormModal(this.app, sym, {
         mode: "recurring-pocket",
         title: "Add recurring pocket",
@@ -1054,16 +1317,15 @@ export class FinPlansView extends ItemView {
     });
   }
 
-  private async renderHistoryListView(
+  private async renderMonthsListView(
     container: HTMLElement,
     currentMonth: string,
     gen: number
   ): Promise<void> {
     const allMonths = this.store.listAvailableMonths();
-    const pastMonths = allMonths.filter((m) => m !== currentMonth);
 
     const summaries: MonthBudgetSummary[] = [];
-    for (const month of pastMonths) {
+    for (const month of allMonths) {
       const { plan, expenses } = await this.store.loadMonthData(month);
       if (gen !== this.renderGeneration) {
         return;
@@ -1074,8 +1336,7 @@ export class FinPlansView extends ItemView {
     }
 
     const cardFormat = this.store.getMoneyFormatOptions(true);
-    container.empty();
-    const root = container.createDiv({ cls: "finplans-root" });
+    const root = this.createViewShell(container);
 
     const topBar = root.createDiv({ cls: "finplans-topbar" });
     const backWrap = topBar.createDiv({ cls: "finplans-back-header" });
@@ -1093,46 +1354,75 @@ export class FinPlansView extends ItemView {
     });
     backWrap.createEl("h2", {
       cls: "finplans-month-title",
-      text: "History"
+      text: "Months"
     });
 
     const list = root.createDiv({ cls: "finplans-pocket-list" });
     if (summaries.length === 0) {
       list.createDiv({
         cls: "finplans-empty-state",
-        text: "No past months recorded yet."
+        text: "No months planned yet. Tap + to plan your first month."
       });
-      return;
+    } else {
+      for (const summary of summaries) {
+        const kind = classifyMonth(summary.month, currentMonth);
+        const card = list.createEl("button", {
+          cls: "finplans-history-card",
+          attr: { type: "button" }
+        });
+
+        const left = card.createDiv({ cls: "finplans-history-left" });
+        const titleRow = left.createDiv({ cls: "finplans-history-title-row" });
+        titleRow.createSpan({
+          cls: "finplans-pocket-name",
+          text: formatMonthLabel(summary.month)
+        });
+        const badgeCls = kind === "current"
+          ? "finplans-pill finplans-pill-accent"
+          : kind === "upcoming"
+            ? "finplans-pill finplans-pill-upcoming"
+            : "finplans-pill";
+        const badgeText = kind === "current"
+          ? "Current"
+          : kind === "upcoming"
+            ? "Upcoming"
+            : "Past";
+        titleRow.createSpan({ cls: badgeCls, text: badgeText });
+
+        const metaParts = [
+          `Income ${formatMoney(summary.totalIncome, cardFormat)}`,
+          `Spent ${formatMoney(summary.totalSpent, cardFormat)}`
+        ];
+        if (summary.unallocated !== 0) {
+          metaParts.push(`Unallocated ${formatMoney(summary.unallocated, cardFormat)}`);
+        }
+        left.createDiv({
+          cls: "finplans-entry-meta",
+          text: metaParts.join(" · ")
+        });
+
+        const right = card.createDiv({ cls: "finplans-history-right" });
+        right.createSpan({
+          cls: summary.totalRemaining < 0
+            ? "finplans-history-remaining is-negative"
+            : "finplans-history-remaining",
+          text: formatMoney(summary.totalRemaining, cardFormat)
+        });
+
+        card.addEventListener("click", () => {
+          this.route = summary.month === currentMonth
+            ? { kind: "home" }
+            : { kind: "month", month: summary.month };
+          void this.render();
+        });
+      }
     }
 
-    for (const summary of summaries) {
-      const card = list.createEl("button", {
-        cls: "finplans-history-card",
-        attr: { type: "button" }
-      });
-
-      const left = card.createDiv({ cls: "finplans-history-left" });
-      left.createDiv({
-        cls: "finplans-pocket-name",
-        text: formatMonthLabel(summary.month)
-      });
-      left.createDiv({
-        cls: "finplans-entry-meta",
-        text: `Income ${formatMoney(summary.totalIncome, cardFormat)} · Spent ${formatMoney(summary.totalSpent, cardFormat)}`
-      });
-
-      const right = card.createDiv({ cls: "finplans-history-right" });
-      right.createSpan({
-        cls: summary.totalRemaining < 0
-          ? "finplans-history-remaining is-negative"
-          : "finplans-history-remaining",
-        text: formatMoney(summary.totalRemaining, cardFormat)
-      });
-
-      card.addEventListener("click", () => {
-        this.route = { kind: "history-month", month: summary.month };
-        void this.render();
-      });
-    }
+    this.renderFab(container, "Plan new month", () => {
+      const nextMonth = getDefaultNewMonthKey(allMonths, currentMonth);
+      this.setupDraft = null;
+      this.route = { kind: "setup", initialMonth: nextMonth, fromMonths: true };
+      void this.render();
+    });
   }
 }

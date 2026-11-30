@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildMonthKey,
+  classifyMonth,
   computeMonthSummary,
   createInitialPlanFromRecurring,
   formatLocalDateTime,
   formatMonthLabel,
   getCurrentMonthKey,
+  getDefaultNewMonthKey,
+  getNextMonthKey,
   isValidMonthKey,
   mergeMissingRecurringPockets,
-  orderPocketSummaries
+  orderPocketSummaries,
+  parseMonthKey
 } from "../src/logic/budget";
 import type { ExpenseEntry, MonthlyPlan, RecurringConfig } from "../src/types";
 
@@ -27,6 +32,28 @@ describe("month key helpers", () => {
     const sampleIso = new Date(2026, 10, 14, 18, 5).toISOString();
     expect(formatLocalDateTime(sampleIso, "12h")).toBe("Nov 14, 6:05 PM");
     expect(formatLocalDateTime(sampleIso, "24h")).toBe("Nov 14, 18:05");
+  });
+
+  it("builds, parses, advances, classifies, and suggests default month keys", () => {
+    expect(buildMonthKey(2027, 0)).toBe("2027-01");
+    expect(buildMonthKey(2026, 11)).toBe("2026-12");
+
+    expect(parseMonthKey("2027-01")).toEqual({ year: 2027, monthIndex: 0 });
+    expect(parseMonthKey("2026-12")).toEqual({ year: 2026, monthIndex: 11 });
+    expect(parseMonthKey("invalid")).toBeNull();
+
+    expect(getNextMonthKey("2026-11")).toBe("2026-12");
+    expect(getNextMonthKey("2026-12")).toBe("2027-01");
+
+    expect(classifyMonth("2027-01", "2026-11")).toBe("upcoming");
+    expect(classifyMonth("2026-11", "2026-11")).toBe("current");
+    expect(classifyMonth("2026-10", "2026-11")).toBe("past");
+
+    expect(getDefaultNewMonthKey(["2026-10"], "2026-11")).toBe("2026-11");
+    expect(getDefaultNewMonthKey(["2026-11"], "2026-11")).toBe("2026-12");
+    expect(
+      getDefaultNewMonthKey(["2026-11", "2026-12", "2027-01"], "2026-11")
+    ).toBe("2027-02");
   });
 });
 

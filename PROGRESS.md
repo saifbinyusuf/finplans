@@ -51,6 +51,7 @@ npm run build
 - [x] Expanded settings in `src/settings.ts` & `src/types.ts`: currency symbol position, number grouping (`standard` default, `south-asian`, `none`), decimal display (`auto`, `always`, `none`), compact `k`/`M` cards mode, toggleable empty-pocket fading/sorting, toggleable progress bars, and `12h`/`24h` time format
 - [x] Final audit fixes & publishing prep (`LICENSE`, `README.md`, clean `manifest.json`, sync focus protection, `k`/`K` currency symbol boundary fix, compact `B` support)
 - [x] `0.1.1` release prep: raised `minAppVersion` to `1.7.2` for `workspace.revealLeaf()`, set `authorUrl`, updated `versions.json`, and added `.github/workflows/release.yml` with GitHub build provenance attestation
+- [x] `0.2.0` release: selectable/editable months (`ChangeMonthModal`, `renameMonth`, `deleteMonth`), duplicate-month guard, unified **View months** screen (`Upcoming`/`Current`/`Past`), mobile keyboard-safe modal/input positioning, floating `+` action bubbles (FAB), `Use remaining` quick-fill pill, and Enter flow (`PocketFormModal`)
 
 ---
 
@@ -105,3 +106,11 @@ npm run build
 - Set `authorUrl` (`https://github.com/saifbinyusuf`) and bumped plugin version to `0.1.1` in `manifest.json` and `package.json`.
 - Added `.github/workflows/release.yml` using `actions/attest-build-provenance@v2` and `softprops/action-gh-release@v2` to automatically verify, attest, and publish `main.js`, `manifest.json`, and `styles.css` on semver tag pushes.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (24/24 passed across 3 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — `0.2.0` Month Planning, View Months & Mobile Polish
+- Added selectable Month + Year picker to month setup (`renderMonthSetup`) with live duplicate-month guard and 1-tap `Open <Month>` navigation (`createMonthPlan`, `getDefaultNewMonthKey`, `buildMonthKey`, `parseMonthKey`, `getNextMonthKey`, `classifyMonth`).
+- Added `Change month` (`ChangeMonthModal` + `VaultStore.renameMonth`) and `Delete month` (`VaultStore.deleteMonth` via `app.fileManager.trashFile`) to every month's `⋮` menu.
+- Replaced History with unified **View months** screen (`renderMonthsListView`, accessible via calendar icon or tappable month title) showing `Upcoming`/`Current`/`Past` badges, full outcomes, and a FAB to plan a new month.
+- Replaced bottom full-width buttons with pane-scoped floating `+` bubbles (FAB) lifted above Obsidian's mobile bottom bar, added top-anchored scrollable mobile modals + `attachKeyboardSafeFocus`, added `Use remaining` quick-fill pill in `PocketActionModal`, and added `Enter` focus advance in `PocketFormModal`.
+- Bumped version to `0.2.0` across `manifest.json`, `package.json`, and `versions.json`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (25/25 passed across 3 test files), `npm run build` (`main.js` built cleanly).

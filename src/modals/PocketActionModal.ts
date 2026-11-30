@@ -1,7 +1,7 @@
 import { type App, Modal, Notice } from "obsidian";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import type { MinorUnits, MoneyFormatOptions, PocketSummary } from "../types";
-import { attachMoneyShorthand } from "./moneyInput";
+import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
 
 type PocketActionTab = "expense" | "size";
 
@@ -99,11 +99,21 @@ export class PocketActionModal extends Modal {
     const form = container.createEl("form", { cls: "finplans-form" });
 
     const amountField = form.createDiv({ cls: "finplans-field" });
-    amountField.createEl("label", {
+    const amountHeader = amountField.createDiv({ cls: "finplans-field-header-row" });
+    amountHeader.createEl("label", {
       cls: "finplans-label",
       text: `Amount (${sym})`,
       attr: { for: "finplans-expense-amount" }
     });
+    let quickFillBtn: HTMLButtonElement | null = null;
+    if (this.summary.remaining > 0) {
+      quickFillBtn = amountHeader.createEl("button", {
+        cls: "finplans-quick-fill-btn",
+        text: `Use remaining (${formatMoney(this.summary.remaining, this.moneyFormat)})`,
+        attr: { type: "button" }
+      });
+    }
+
     const amountInput = amountField.createEl("input", {
       cls: "finplans-input finplans-input-lg",
       attr: {
@@ -129,6 +139,7 @@ export class PocketActionModal extends Modal {
         placeholder: "Coffee, groceries, transport..."
       }
     });
+    attachKeyboardSafeFocus(noteInput, noteField);
 
     const errorEl = form.createDiv({ cls: "finplans-form-error" });
 
@@ -138,6 +149,14 @@ export class PocketActionModal extends Modal {
       text: "Add expense",
       attr: { type: "submit" }
     });
+
+    if (quickFillBtn) {
+      quickFillBtn.addEventListener("click", () => {
+        amountInput.value = formatInputAmount(this.summary.remaining);
+        errorEl.setText("");
+        submitBtn.focus();
+      });
+    }
 
     form.addEventListener("submit", (evt) => {
       evt.preventDefault();
