@@ -1,10 +1,13 @@
 import { type App, TFile, TFolder, normalizePath } from "obsidian";
 import {
+  classifyMonth,
   formatMonthLabel,
   generateRandomChars,
   generateShortId,
+  getCurrentMonthKey,
   isValidMonthKey,
-  mergeMissingRecurringPockets
+  mergeMissingRecurringPockets,
+  syncPlanRecurringFlags
 } from "../logic/budget";
 import type {
   ExpenseEntry,
@@ -391,38 +394,54 @@ export class VaultStore {
     month: string,
     pocketId: string
   ): Promise<{ plan: MonthlyPlan; isRecurring: boolean }> {
-    const plan = await this.requireMonthPlan(month);
+    if (classifyMonth(month, getCurrentMonthKey()) === "past") {
+      throw new Error("Cannot change recurring templates from a past month.");
+    }
+
+    const [plan, recurring] = await Promise.all([
+      this.requireMonthPlan(month),
+      this.loadRecurring()
+    ]);
     const target = plan.pockets.find((p) => p.id === pocketId);
     if (!target) {
       throw new Error("Pocket not found.");
     }
 
-    const nextRecurring = !target.isRecurring;
-    const updatedPlan: MonthlyPlan = {
-      ...plan,
-      pockets: plan.pockets.map((p) =>
-        p.id === pocketId ? { ...p, isRecurring: nextRecurring } : p
-      )
+    const currentlyRecurring = recurring.pockets.some((t) => t.id === target.id);
+    const nextRecurring = !currentlyRecurring;
+    const nextRecurringPockets = nextRecurring
+      ? [...recurring.pockets, { id: target.id, name: target.name, amount: target.amount }]
+      : recurring.pockets.filter((t) => t.id !== target.id);
+
+    const updatedRecurring: RecurringConfig = {
+      ...recurring,
+      pockets: nextRecurringPockets
     };
-    await this.saveMonthPlan(updatedPlan);
+    await this.saveRecurring(updatedRecurring);
+    await this.syncNonPastMonthsRecurringFlags(updatedRecurring);
 
-    const recurring = await this.loadRecurring();
-    if (nextRecurring) {
-      const exists = recurring.pockets.some((t) => t.id === target.id);
-      const nextPockets = exists
-        ? recurring.pockets.map((t) =>
-            t.id === target.id ? { id: target.id, name: target.name, amount: target.amount } : t
-          )
-        : [...recurring.pockets, { id: target.id, name: target.name, amount: target.amount }];
-      await this.saveRecurring({ ...recurring, pockets: nextPockets });
-    } else {
-      await this.saveRecurring({
-        ...recurring,
-        pockets: recurring.pockets.filter((t) => t.id !== target.id)
-      });
-    }
-
+    const updatedPlan = syncPlanRecurringFlags(plan, updatedRecurring).plan;
     return { plan: updatedPlan, isRecurring: nextRecurring };
+  }
+
+  private async syncNonPastMonthsRecurringFlags(
+    recurring: RecurringConfig,
+    currentMonth: string = getCurrentMonthKey()
+  ): Promise<void> {
+    const months = this.listAvailableMonths();
+    for (const month of months) {
+      if (classifyMonth(month, currentMonth) === "past") {
+        continue;
+      }
+      const plan = await this.loadMonthPlan(month);
+      if (!plan) {
+        continue;
+      }
+      const synced = syncPlanRecurringFlags(plan, recurring);
+      if (synced.changed) {
+        await this.saveMonthPlan(synced.plan);
+      }
+    }
   }
 
   async refreshMonthFromRecurring(
@@ -554,6 +573,7 @@ export class VaultStore {
       pockets: recurring.pockets.filter((p) => p.id !== id)
     };
     await this.saveRecurring(updated);
+    await this.syncNonPastMonthsRecurringFlags(updated);
     return updated;
   }
 }

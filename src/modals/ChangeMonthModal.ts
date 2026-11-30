@@ -24,6 +24,7 @@ export class ChangeMonthModal extends Modal {
 
   onOpen(): void {
     this.setTitle("Change month");
+    this.containerEl.addClass("finplans-modal-container");
     this.modalEl.addClass("finplans-modal");
     this.renderForm();
   }

@@ -24,6 +24,7 @@ export class PocketExpensesModal extends Modal {
 
   onOpen(): void {
     this.setTitle(`${this.summary.pocket.name} expenses`);
+    this.containerEl.addClass("finplans-modal-container");
     this.modalEl.addClass("finplans-modal");
     this.renderList();
   }

@@ -223,6 +223,42 @@ export function mergeMissingRecurringPockets(
 }
 
 /**
+ * Reconciles each pocket's `isRecurring` flag in `plan` against the live recurring
+ * template IDs without altering pocket IDs, names, amounts, or ordering.
+ */
+export function syncPlanRecurringFlags(
+  plan: MonthlyPlan,
+  recurring: RecurringConfig
+): { plan: MonthlyPlan; changed: boolean } {
+  const recurringIds = new Set(recurring.pockets.map((t) => t.id));
+  let changed = false;
+
+  const nextPockets = plan.pockets.map((pocket) => {
+    const expected = recurringIds.has(pocket.id);
+    if (pocket.isRecurring === expected) {
+      return pocket;
+    }
+    changed = true;
+    return {
+      ...pocket,
+      isRecurring: expected
+    };
+  });
+
+  if (!changed) {
+    return { plan, changed: false };
+  }
+
+  return {
+    plan: {
+      ...plan,
+      pockets: nextPockets
+    },
+    changed: true
+  };
+}
+
+/**
  * Computes all monthly summary metrics using integer minor units:
  * - `totalIncome = baseIncome + sum(extraIncomes)`
  * - `unallocated = totalIncome - sum(pocket.amount)`

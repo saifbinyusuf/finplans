@@ -53,6 +53,7 @@ npm run build
 - [x] `0.1.1` release prep: raised `minAppVersion` to `1.7.2` for `workspace.revealLeaf()`, set `authorUrl`, updated `versions.json`, and added `.github/workflows/release.yml` with GitHub build provenance attestation
 - [x] `0.2.0` release: selectable/editable months (`ChangeMonthModal`, `renameMonth`, `deleteMonth`), duplicate-month guard, unified **View months** screen (`Upcoming`/`Current`/`Past`), mobile keyboard-safe modal/input positioning, floating `+` action bubbles (FAB), `Use remaining` quick-fill pill, and Enter flow (`PocketFormModal`)
 - [x] `0.2.1` release: fixed mobile text overflow, Obsidian default `<button>` fixed-height/`nowrap` overrides, removed redundant calendar icon from Month top bar, and switched Month cards to ultra-minimal 2-row layout
+- [x] `0.2.4` release: removed CSS `:has()` selectors for Obsidian CSS lint compliance, synced recurring status across non-past months when templates are deleted/toggled, and added `"Recurring templates"` to every month's `⋮` menu
 
 ---
 
@@ -123,3 +124,9 @@ npm run build
 - Fixed Obsidian's default `<button>` fixed height and `white-space: nowrap` rules across `styles.css` (`.finplans-month-title-btn`, `.finplans-summary-card`, `.finplans-history-card`, `.finplans-template-row`, `.finplans-segmented-btn`, `.finplans-quick-fill-btn`, `.finplans-chip-btn`, `.finplans-btn-*`) and added `min-width: 0` + `overflow-wrap: anywhere` / `break-word` across flex/grid children.
 - Bumped version to `0.2.1` across `manifest.json`, `package.json`, and `versions.json`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (25/25 passed across 3 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — `0.2.4` CSS Lint Fix & Recurring Sync
+- Removed `:has()` CSS selectors in `styles.css` by adding `finplans-modal-container` directly to `this.containerEl` in all 6 modals (`ChangeMonthModal`, `ConfirmDeleteModal`, `IncomeActionModal`, `PocketActionModal`, `PocketExpensesModal`, `PocketFormModal`) for Obsidian CSS lint compliance.
+- Synced recurring pocket badges (`isRecurring`) across current/upcoming months and month setup when recurring templates are deleted or toggled (`syncPlanRecurringFlags`, `VaultStore.syncNonPastMonthsRecurringFlags`), and added `"Recurring templates"` to every month's `⋮` menu with back-navigation to the originating month.
+- Bumped version to `0.2.4` across `manifest.json`, `package.json`, and `versions.json`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (27/27 passed across 3 test files), `npm run build` (`main.js` built cleanly).

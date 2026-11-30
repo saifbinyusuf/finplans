@@ -42,6 +42,7 @@ export class PocketFormModal extends Modal {
 
   onOpen(): void {
     this.setTitle(this.config.title);
+    this.containerEl.addClass("finplans-modal-container");
     this.modalEl.addClass("finplans-modal");
     this.renderForm();
   }

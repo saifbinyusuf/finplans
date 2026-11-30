@@ -20,6 +20,7 @@ export class ConfirmDeleteModal extends Modal {
 
   onOpen(): void {
     this.setTitle(this.options.title);
+    this.containerEl.addClass("finplans-modal-container");
     this.modalEl.addClass("finplans-modal");
 
     const { contentEl } = this;

@@ -639,7 +639,7 @@ body.is-mobile .finplans-root-form {
   padding-bottom: var(--size-4-3);
 }
 
-body.is-mobile .modal-container:has(.finplans-modal) {
+body.is-mobile .modal-container.finplans-modal-container {
   align-items: flex-start;
   padding-top: max(16px, env(safe-area-inset-top, 16px));
 }
@@ -928,7 +928,7 @@ body.is-mobile .finplans-modal {
     padding-bottom: 42vh;
   }
 
-  .modal-container:has(.finplans-modal) {
+  .modal-container.finplans-modal-container {
     align-items: flex-start;
     padding-top: max(16px, env(safe-area-inset-top, 16px));
   }

@@ -10,7 +10,8 @@ import {
   getCurrentMonthKey,
   getDefaultNewMonthKey,
   orderPocketSummaries,
-  parseMonthKey
+  parseMonthKey,
+  syncPlanRecurringFlags
 } from "../logic/budget";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import { ChangeMonthModal } from "../modals/ChangeMonthModal";
@@ -33,10 +34,12 @@ import type {
 
 export const VIEW_TYPE_FINPLANS = "finplans-view";
 
+type RecurringReturnRoute = { kind: "home" } | { kind: "month"; month: string };
+
 type ViewRoute =
   | { kind: "home" }
   | { kind: "setup"; initialMonth?: string; fromMonths?: boolean }
-  | { kind: "recurring" }
+  | { kind: "recurring"; returnTo?: RecurringReturnRoute }
   | { kind: "months-list" }
   | { kind: "month"; month: string };
 
@@ -142,7 +145,10 @@ export class FinPlansView extends ItemView {
     const currentMonth = getCurrentMonthKey();
 
     if (this.route.kind === "home") {
-      const { plan, expenses } = await this.store.loadMonthData(currentMonth);
+      const [{ plan, expenses }, recurring] = await Promise.all([
+        this.store.loadMonthData(currentMonth),
+        this.store.loadRecurring()
+      ]);
       if (gen !== this.renderGeneration) {
         return;
       }
@@ -153,8 +159,9 @@ export class FinPlansView extends ItemView {
       }
 
       this.setupDraft = null;
-      const summary = computeMonthSummary(plan, expenses);
-      this.renderMonthWorkspace(container, plan, summary, currentMonth);
+      const effectivePlan = syncPlanRecurringFlags(plan, recurring).plan;
+      const summary = computeMonthSummary(effectivePlan, expenses);
+      this.renderMonthWorkspace(container, effectivePlan, summary, currentMonth);
       return;
     }
 
@@ -172,7 +179,7 @@ export class FinPlansView extends ItemView {
     }
 
     if (this.route.kind === "recurring") {
-      await this.renderRecurringView(container, gen);
+      await this.renderRecurringView(container, gen, this.route.returnTo);
       return;
     }
 
@@ -183,7 +190,11 @@ export class FinPlansView extends ItemView {
 
     if (this.route.kind === "month") {
       const targetMonth = this.route.month;
-      const { plan, expenses } = await this.store.loadMonthData(targetMonth);
+      const isPast = classifyMonth(targetMonth, currentMonth) === "past";
+      const [{ plan, expenses }, recurring] = await Promise.all([
+        this.store.loadMonthData(targetMonth),
+        isPast ? Promise.resolve(null) : this.store.loadRecurring()
+      ]);
       if (gen !== this.renderGeneration) {
         return;
       }
@@ -192,8 +203,9 @@ export class FinPlansView extends ItemView {
         await this.renderMonthsListView(container, currentMonth, gen);
         return;
       }
-      const summary = computeMonthSummary(plan, expenses);
-      this.renderMonthWorkspace(container, plan, summary, currentMonth);
+      const effectivePlan = recurring ? syncPlanRecurringFlags(plan, recurring).plan : plan;
+      const summary = computeMonthSummary(effectivePlan, expenses);
+      this.renderMonthWorkspace(container, effectivePlan, summary, currentMonth);
     }
   }
 
@@ -204,11 +216,12 @@ export class FinPlansView extends ItemView {
     gen: number
   ): Promise<void> {
     const rootFolder = this.store.getRootPath();
+    const recurring = await this.store.loadRecurring();
+    if (gen !== this.renderGeneration) {
+      return;
+    }
+
     if (!this.setupDraft || this.setupDraft.rootFolder !== rootFolder) {
-      const recurring = await this.store.loadRecurring();
-      if (gen !== this.renderGeneration) {
-        return;
-      }
       const initial = createInitialPlanFromRecurring(defaultMonth, recurring);
       this.setupDraft = {
         month: defaultMonth,
@@ -221,6 +234,11 @@ export class FinPlansView extends ItemView {
           isRecurring: p.isRecurring
         }))
       };
+    } else {
+      const recurringIds = new Set(recurring.pockets.map((t) => t.id));
+      for (const pocket of this.setupDraft.pockets) {
+        pocket.isRecurring = recurringIds.has(pocket.id);
+      }
     }
 
     const draft = this.setupDraft;
@@ -629,6 +647,21 @@ export class FinPlansView extends ItemView {
     currentMonth: string
   ): void {
     const menu = new Menu();
+
+    menu.addItem((item) => {
+      item
+        .setTitle("Recurring templates")
+        .setIcon("repeat")
+        .onClick(() => {
+          this.route = {
+            kind: "recurring",
+            returnTo: plan.month === currentMonth
+              ? { kind: "home" }
+              : { kind: "month", month: plan.month }
+          };
+          void this.render();
+        });
+    });
 
     menu.addItem((item) => {
       item
@@ -1136,7 +1169,11 @@ export class FinPlansView extends ItemView {
     menu.showAtMouseEvent(evt);
   }
 
-  private async renderRecurringView(container: HTMLElement, gen: number): Promise<void> {
+  private async renderRecurringView(
+    container: HTMLElement,
+    gen: number,
+    returnTo?: RecurringReturnRoute
+  ): Promise<void> {
     const recurring = await this.store.loadRecurring();
     if (gen !== this.renderGeneration) {
       return;
@@ -1146,18 +1183,22 @@ export class FinPlansView extends ItemView {
     const sym = exactFormat.currencySymbol;
     const root = this.createViewShell(container, "finplans-root-form");
 
+    const backLabel = returnTo?.kind === "month"
+      ? `Back to ${formatMonthLabel(returnTo.month)}`
+      : "Back to home";
+
     const topBar = root.createDiv({ cls: "finplans-topbar" });
     const backWrap = topBar.createDiv({ cls: "finplans-back-header" });
     const backBtn = backWrap.createEl("button", {
       cls: "finplans-icon-btn",
       attr: {
         type: "button",
-        "aria-label": "Back to home"
+        "aria-label": backLabel
       }
     });
     setIcon(backBtn, "arrow-left");
     backBtn.addEventListener("click", () => {
-      this.route = { kind: "home" };
+      this.route = returnTo ?? { kind: "home" };
       void this.render();
     });
     backWrap.createEl("h2", {
@@ -1279,7 +1320,7 @@ export class FinPlansView extends ItemView {
           evt.stopPropagation();
           new ConfirmDeleteModal(this.app, {
             title: "Delete recurring template",
-            message: `Remove "${template.name}" from future months? Existing months will not change.`,
+            message: `Remove "${template.name}" from recurring templates? Existing pockets in your months will stay, and it will no longer pre-fill future months.`,
             confirmLabel: "Delete template",
             onConfirm: async () => {
               await this.store.deleteRecurringPocket(template.id);

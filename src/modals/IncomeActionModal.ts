@@ -39,6 +39,7 @@ export class IncomeActionModal extends Modal {
 
   onOpen(): void {
     this.setTitle("Monthly income");
+    this.containerEl.addClass("finplans-modal-container");
     this.modalEl.addClass("finplans-modal");
     this.renderBody();
   }

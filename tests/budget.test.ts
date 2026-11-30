@@ -12,7 +12,8 @@ import {
   isValidMonthKey,
   mergeMissingRecurringPockets,
   orderPocketSummaries,
-  parseMonthKey
+  parseMonthKey,
+  syncPlanRecurringFlags
 } from "../src/logic/budget";
 import type { ExpenseEntry, MonthlyPlan, RecurringConfig } from "../src/types";
 
@@ -264,5 +265,57 @@ describe("orderPocketSummaries", () => {
       "p_zero_1",
       "p_zero_2"
     ]);
+  });
+});
+
+describe("syncPlanRecurringFlags", () => {
+  it("clears isRecurring when templates are deleted and sets true when matching IDs exist while keeping pockets intact", () => {
+    const plan: MonthlyPlan = {
+      month: "2026-12",
+      baseIncome: 9000000,
+      extraIncomes: [],
+      pockets: [
+        { id: "pkt_rent", name: "Rent", amount: 1500000, isRecurring: true },
+        { id: "pkt_deleted", name: "Gym", amount: 250000, isRecurring: true },
+        { id: "pkt_restored", name: "Internet", amount: 120000, isRecurring: false }
+      ]
+    };
+
+    const recurring: RecurringConfig = {
+      defaultIncome: 9000000,
+      pockets: [
+        { id: "pkt_rent", name: "Rent", amount: 1500000 },
+        { id: "pkt_restored", name: "Internet", amount: 100000 }
+      ]
+    };
+
+    const synced = syncPlanRecurringFlags(plan, recurring);
+    expect(synced.changed).toBe(true);
+    expect(synced.plan.pockets).toEqual([
+      { id: "pkt_rent", name: "Rent", amount: 1500000, isRecurring: true },
+      { id: "pkt_deleted", name: "Gym", amount: 250000, isRecurring: false },
+      { id: "pkt_restored", name: "Internet", amount: 120000, isRecurring: true }
+    ]);
+  });
+
+  it("returns changed=false and original plan when all flags already match", () => {
+    const plan: MonthlyPlan = {
+      month: "2026-12",
+      baseIncome: 9000000,
+      extraIncomes: [],
+      pockets: [
+        { id: "pkt_rent", name: "Rent", amount: 1500000, isRecurring: true },
+        { id: "pkt_gift", name: "Gift", amount: 200000, isRecurring: false }
+      ]
+    };
+
+    const recurring: RecurringConfig = {
+      defaultIncome: 9000000,
+      pockets: [{ id: "pkt_rent", name: "Rent", amount: 1500000 }]
+    };
+
+    const synced = syncPlanRecurringFlags(plan, recurring);
+    expect(synced.changed).toBe(false);
+    expect(synced.plan).toBe(plan);
   });
 });
