@@ -1,0 +1,196 @@
+import { type App, Modal, Notice } from "obsidian";
+import { formatInputAmount, parseMoneyInput } from "../logic/money";
+import type { MinorUnits } from "../types";
+
+export type PocketFormConfig =
+  | {
+      mode: "add-month-pocket";
+      title: string;
+      allowRecurringToggle: boolean;
+      onSubmit: (name: string, amount: MinorUnits, makeRecurring: boolean) => Promise<void>;
+    }
+  | {
+      mode: "rename-pocket";
+      title: string;
+      initialName: string;
+      onSubmit: (newName: string) => Promise<void>;
+    }
+  | {
+      mode: "recurring-pocket";
+      title: string;
+      initialName?: string;
+      initialAmount?: MinorUnits;
+      submitLabel?: string;
+      onSubmit: (name: string, amount: MinorUnits) => Promise<void>;
+    };
+
+/**
+ * Focused form modal for adding a month pocket, renaming a pocket,
+ * or creating/editing a recurring pocket template.
+ */
+export class PocketFormModal extends Modal {
+  private isSubmitting = false;
+
+  constructor(
+    app: App,
+    private readonly currencySymbol: string,
+    private readonly config: PocketFormConfig
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    this.setTitle(this.config.title);
+    this.modalEl.addClass("finplans-modal");
+    this.renderForm();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+
+  private renderForm(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+
+    const form = contentEl.createEl("form", { cls: "finplans-form" });
+
+    const nameField = form.createDiv({ cls: "finplans-field" });
+    nameField.createEl("label", {
+      cls: "finplans-label",
+      text: "Pocket name",
+      attr: { for: "finplans-pocket-name" }
+    });
+    const nameInput = nameField.createEl("input", {
+      cls: "finplans-input",
+      attr: {
+        id: "finplans-pocket-name",
+        type: "text",
+        placeholder: "Groceries, rent, dining..."
+      }
+    });
+
+    if (this.config.mode === "rename-pocket") {
+      nameInput.value = this.config.initialName;
+    } else if (this.config.mode === "recurring-pocket" && this.config.initialName) {
+      nameInput.value = this.config.initialName;
+    }
+
+    let amountInput: HTMLInputElement | null = null;
+    if (this.config.mode !== "rename-pocket") {
+      const amountField = form.createDiv({ cls: "finplans-field" });
+      amountField.createEl("label", {
+        cls: "finplans-label",
+        text: this.config.mode === "recurring-pocket"
+          ? `Default size (${this.currencySymbol})`
+          : `Pocket size (${this.currencySymbol})`,
+        attr: { for: "finplans-pocket-amount" }
+      });
+      amountInput = amountField.createEl("input", {
+        cls: "finplans-input finplans-input-lg",
+        attr: {
+          id: "finplans-pocket-amount",
+          type: "text",
+          inputmode: "decimal",
+          placeholder: "0"
+        }
+      });
+
+      if (
+        this.config.mode === "recurring-pocket" &&
+        this.config.initialAmount !== undefined
+      ) {
+        amountInput.value = formatInputAmount(this.config.initialAmount);
+      }
+    }
+
+    let recurringCheckbox: HTMLInputElement | null = null;
+    if (this.config.mode === "add-month-pocket" && this.config.allowRecurringToggle) {
+      const toggleRow = form.createEl("label", { cls: "finplans-checkbox-row" });
+      recurringCheckbox = toggleRow.createEl("input", {
+        attr: { type: "checkbox" }
+      });
+      toggleRow.createSpan({ text: "Save as recurring template for future months" });
+    }
+
+    const errorEl = form.createDiv({ cls: "finplans-form-error" });
+
+    let submitLabel = "Save";
+    if (this.config.mode === "add-month-pocket") {
+      submitLabel = "Add pocket";
+    } else if (this.config.mode === "rename-pocket") {
+      submitLabel = "Save name";
+    } else if (this.config.submitLabel) {
+      submitLabel = this.config.submitLabel;
+    }
+
+    const actions = form.createDiv({ cls: "finplans-modal-actions" });
+    const submitBtn = actions.createEl("button", {
+      cls: "mod-cta finplans-btn-primary",
+      text: submitLabel,
+      attr: { type: "submit" }
+    });
+
+    form.addEventListener("submit", (evt) => {
+      evt.preventDefault();
+      if (this.isSubmitting) {
+        return;
+      }
+
+      const trimmedName = nameInput.value.trim();
+      if (!trimmedName) {
+        errorEl.setText("Enter a pocket name.");
+        nameInput.focus();
+        return;
+      }
+
+      let parsedAmount: MinorUnits = 0;
+      if (amountInput) {
+        const maybeAmount = parseMoneyInput(amountInput.value, {
+          allowZero: true,
+          currencySymbol: this.currencySymbol
+        });
+        if (maybeAmount === null) {
+          errorEl.setText("Enter a valid non-negative amount.");
+          amountInput.focus();
+          return;
+        }
+        parsedAmount = maybeAmount;
+      }
+
+      this.isSubmitting = true;
+      submitBtn.disabled = true;
+      errorEl.setText("");
+
+      void (async () => {
+        try {
+          if (this.config.mode === "rename-pocket") {
+            await this.config.onSubmit(trimmedName);
+          } else if (this.config.mode === "add-month-pocket") {
+            await this.config.onSubmit(
+              trimmedName,
+              parsedAmount,
+              recurringCheckbox?.checked ?? false
+            );
+          } else {
+            await this.config.onSubmit(trimmedName, parsedAmount);
+          }
+          this.close();
+        } catch (err) {
+          this.isSubmitting = false;
+          submitBtn.disabled = false;
+          const message = err instanceof Error ? err.message : "Failed to save pocket.";
+          errorEl.setText(message);
+          new Notice(message);
+        }
+      })();
+    });
+
+    window.setTimeout(() => {
+      nameInput.focus();
+      if (this.config.mode === "rename-pocket") {
+        nameInput.select();
+      }
+    }, 0);
+  }
+}

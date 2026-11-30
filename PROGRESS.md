@@ -1,7 +1,7 @@
 # FinPlans — Development Progress
 
-**Status:** Phase 2 complete — moving to Phase 3
-**Current Target:** Build mobile-first UI, modals, settings tab, plugin entrypoint, and CSS styling
+**Status:** Phase 3 complete (v1 ready for manual Obsidian testing)
+**Current Target:** Manual verification in Obsidian Desktop & Mobile Emulation (`this.app.emulateMobile(true)`)
 
 ## Verification Commands
 ```bash
@@ -33,16 +33,16 @@ npm run build
 - [x] Phase 2 verification loop passed & committed
 
 ### Phase 3 — Mobile-First UI, Modals, Settings & Styling
-- [ ] `src/modals/PocketActionModal.ts`
-- [ ] `src/modals/IncomeActionModal.ts`
-- [ ] `src/modals/PocketFormModal.ts`
-- [ ] `src/modals/PocketExpensesModal.ts`
-- [ ] `src/modals/ConfirmDeleteModal.ts`
-- [ ] `src/views/FinPlansView.ts`
-- [ ] `src/settings.ts`
-- [ ] `src/main.ts`
-- [ ] `styles.css`
-- [ ] Phase 3 verification loop passed & committed
+- [x] `src/modals/PocketActionModal.ts`
+- [x] `src/modals/IncomeActionModal.ts`
+- [x] `src/modals/PocketFormModal.ts`
+- [x] `src/modals/PocketExpensesModal.ts`
+- [x] `src/modals/ConfirmDeleteModal.ts`
+- [x] `src/views/FinPlansView.ts`
+- [x] `src/settings.ts`
+- [x] `src/main.ts`
+- [x] `styles.css`
+- [x] Phase 3 verification loop passed & committed
 
 ---
 
@@ -62,3 +62,10 @@ npm run build
 - Implemented `src/storage/vaultStore.ts` using `app.vault`, `app.fileManager.trashFile()`, `normalizePath()`, and `instanceof TFile`/`TFolder`.
 - Raised `minAppVersion` in `manifest.json` and `versions.json` to `1.6.6` per `obsidianmd/no-unsupported-api` for `FileManager.trashFile`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (18/18 passed), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — Phase 3 Complete
+- Built all 5 focused modals (`PocketActionModal`, `IncomeActionModal`, `PocketFormModal`, `PocketExpensesModal`, `ConfirmDeleteModal`).
+- Built `FinPlansView` (Start-of-month setup, Monthly Home workspace, Recurring templates sub-view, History list & editable past-month sub-view).
+- Built `FinPlansSettingTab` with both declarative Obsidian 1.13+ `getSettingDefinitions()` and `< 1.13.0` `display()` fallback, plus `FinPlansPlugin` entrypoint with debounced vault sync watchers.
+- Styled all views and modals in `styles.css` with Obsidian CSS variables and `>= 44px` mobile touch targets.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (18/18 passed across 3 test files), `npm run build` (`main.js` built cleanly).

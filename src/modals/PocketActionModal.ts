@@ -1,0 +1,264 @@
+import { type App, Modal, Notice } from "obsidian";
+import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
+import type { MinorUnits, PocketSummary } from "../types";
+
+type PocketActionTab = "expense" | "size";
+
+export interface PocketActionCallbacks {
+  onAddExpense: (amount: MinorUnits, note: string) => Promise<void>;
+  onChangeSize: (newAmount: MinorUnits) => Promise<void>;
+}
+
+/**
+ * Segmented 2-option modal opened on pocket card tap.
+ * Defaults to "Add expense" with auto-focused numeric input, with a 1-tap switch
+ * to "Change pocket size".
+ */
+export class PocketActionModal extends Modal {
+  private activeTab: PocketActionTab = "expense";
+  private isSubmitting = false;
+
+  constructor(
+    app: App,
+    private readonly summary: PocketSummary,
+    private readonly currencySymbol: string,
+    private readonly callbacks: PocketActionCallbacks
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    this.setTitle(this.summary.pocket.name);
+    this.modalEl.addClass("finplans-modal");
+    this.renderBody();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+
+  private renderBody(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+
+    const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
+    const remainingText = formatMoney(this.summary.remaining, this.currencySymbol);
+    const remainingLabel = metaRow.createSpan({
+      cls: this.summary.remaining < 0
+        ? "finplans-modal-badge is-negative"
+        : "finplans-modal-badge",
+      text: `Remaining: ${remainingText}`
+    });
+    remainingLabel.setAttr("aria-live", "polite");
+
+    metaRow.createSpan({
+      cls: "finplans-modal-submeta",
+      text: `Budget: ${formatMoney(this.summary.pocket.amount, this.currencySymbol)}`
+    });
+
+    const segmented = contentEl.createDiv({ cls: "finplans-segmented" });
+    const expenseTabBtn = segmented.createEl("button", {
+      cls: this.activeTab === "expense"
+        ? "finplans-segmented-btn is-active"
+        : "finplans-segmented-btn",
+      text: "Add expense",
+      attr: { type: "button" }
+    });
+    const sizeTabBtn = segmented.createEl("button", {
+      cls: this.activeTab === "size"
+        ? "finplans-segmented-btn is-active"
+        : "finplans-segmented-btn",
+      text: "Change pocket size",
+      attr: { type: "button" }
+    });
+
+    expenseTabBtn.addEventListener("click", () => {
+      if (this.activeTab !== "expense") {
+        this.activeTab = "expense";
+        this.renderBody();
+      }
+    });
+
+    sizeTabBtn.addEventListener("click", () => {
+      if (this.activeTab !== "size") {
+        this.activeTab = "size";
+        this.renderBody();
+      }
+    });
+
+    if (this.activeTab === "expense") {
+      this.renderAddExpenseForm(contentEl);
+    } else {
+      this.renderChangeSizeForm(contentEl);
+    }
+  }
+
+  private renderAddExpenseForm(container: HTMLElement): void {
+    const form = container.createEl("form", { cls: "finplans-form" });
+
+    const amountField = form.createDiv({ cls: "finplans-field" });
+    amountField.createEl("label", {
+      cls: "finplans-label",
+      text: `Amount (${this.currencySymbol})`,
+      attr: { for: "finplans-expense-amount" }
+    });
+    const amountInput = amountField.createEl("input", {
+      cls: "finplans-input finplans-input-lg",
+      attr: {
+        id: "finplans-expense-amount",
+        type: "text",
+        inputmode: "decimal",
+        placeholder: "0"
+      }
+    });
+
+    const noteField = form.createDiv({ cls: "finplans-field" });
+    noteField.createEl("label", {
+      cls: "finplans-label",
+      text: "Note (optional)",
+      attr: { for: "finplans-expense-note" }
+    });
+    const noteInput = noteField.createEl("input", {
+      cls: "finplans-input",
+      attr: {
+        id: "finplans-expense-note",
+        type: "text",
+        placeholder: "Coffee, groceries, transport..."
+      }
+    });
+
+    const errorEl = form.createDiv({ cls: "finplans-form-error" });
+
+    const actions = form.createDiv({ cls: "finplans-modal-actions" });
+    const submitBtn = actions.createEl("button", {
+      cls: "mod-cta finplans-btn-primary",
+      text: "Add expense",
+      attr: { type: "submit" }
+    });
+
+    form.addEventListener("submit", (evt) => {
+      evt.preventDefault();
+      if (this.isSubmitting) {
+        return;
+      }
+
+      const parsed = parseMoneyInput(amountInput.value, {
+        allowZero: false,
+        currencySymbol: this.currencySymbol
+      });
+      if (parsed === null) {
+        errorEl.setText("Enter a valid amount greater than 0.");
+        amountInput.focus();
+        return;
+      }
+
+      this.isSubmitting = true;
+      submitBtn.disabled = true;
+      errorEl.setText("");
+
+      void (async () => {
+        try {
+          await this.callbacks.onAddExpense(parsed, noteInput.value.trim());
+          this.close();
+        } catch (err) {
+          this.isSubmitting = false;
+          submitBtn.disabled = false;
+          const message = err instanceof Error ? err.message : "Failed to save expense.";
+          errorEl.setText(message);
+          new Notice(message);
+        }
+      })();
+    });
+
+    window.setTimeout(() => {
+      amountInput.focus();
+    }, 0);
+  }
+
+  private renderChangeSizeForm(container: HTMLElement): void {
+    const form = container.createEl("form", { cls: "finplans-form" });
+
+    const sizeField = form.createDiv({ cls: "finplans-field" });
+    sizeField.createEl("label", {
+      cls: "finplans-label",
+      text: `Pocket size (${this.currencySymbol})`,
+      attr: { for: "finplans-pocket-size" }
+    });
+    const sizeInput = sizeField.createEl("input", {
+      cls: "finplans-input finplans-input-lg",
+      attr: {
+        id: "finplans-pocket-size",
+        type: "text",
+        inputmode: "decimal",
+        placeholder: "0"
+      }
+    });
+    sizeInput.value = formatInputAmount(this.summary.pocket.amount);
+
+    const previewEl = form.createDiv({ cls: "finplans-hint" });
+    const updatePreview = (): void => {
+      const parsed = parseMoneyInput(sizeInput.value, {
+        allowZero: true,
+        currencySymbol: this.currencySymbol
+      });
+      if (parsed === null) {
+        previewEl.setText("Enter 0 or a positive amount.");
+        return;
+      }
+      const nextRemaining = parsed - this.summary.spent;
+      previewEl.setText(
+        `New remaining after ${formatMoney(this.summary.spent, this.currencySymbol)} spent: ${formatMoney(nextRemaining, this.currencySymbol)}`
+      );
+    };
+    updatePreview();
+    sizeInput.addEventListener("input", updatePreview);
+
+    const errorEl = form.createDiv({ cls: "finplans-form-error" });
+
+    const actions = form.createDiv({ cls: "finplans-modal-actions" });
+    const submitBtn = actions.createEl("button", {
+      cls: "mod-cta finplans-btn-primary",
+      text: "Save size",
+      attr: { type: "submit" }
+    });
+
+    form.addEventListener("submit", (evt) => {
+      evt.preventDefault();
+      if (this.isSubmitting) {
+        return;
+      }
+
+      const parsed = parseMoneyInput(sizeInput.value, {
+        allowZero: true,
+        currencySymbol: this.currencySymbol
+      });
+      if (parsed === null) {
+        errorEl.setText("Enter a valid non-negative amount.");
+        sizeInput.focus();
+        return;
+      }
+
+      this.isSubmitting = true;
+      submitBtn.disabled = true;
+      errorEl.setText("");
+
+      void (async () => {
+        try {
+          await this.callbacks.onChangeSize(parsed);
+          this.close();
+        } catch (err) {
+          this.isSubmitting = false;
+          submitBtn.disabled = false;
+          const message = err instanceof Error ? err.message : "Failed to update pocket size.";
+          errorEl.setText(message);
+          new Notice(message);
+        }
+      })();
+    });
+
+    window.setTimeout(() => {
+      sizeInput.focus();
+      sizeInput.select();
+    }, 0);
+  }
+}

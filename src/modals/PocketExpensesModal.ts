@@ -1,0 +1,119 @@
+import { type App, Modal, Notice, setIcon } from "obsidian";
+import { formatLocalDateTime } from "../logic/budget";
+import { formatMoney } from "../logic/money";
+import type { ExpenseEntry, PocketSummary } from "../types";
+
+/**
+ * Opened from the pocket 3-dots menu ("Manage expenses") to inspect
+ * and delete individual logged expenses.
+ */
+export class PocketExpensesModal extends Modal {
+  private expenses: ExpenseEntry[];
+  private busyPath: string | null = null;
+
+  constructor(
+    app: App,
+    private readonly summary: PocketSummary,
+    private readonly currencySymbol: string,
+    private readonly onDeleteExpense: (filePath: string) => Promise<void>
+  ) {
+    super(app);
+    this.expenses = [...summary.expenses];
+  }
+
+  onOpen(): void {
+    this.setTitle(`${this.summary.pocket.name} expenses`);
+    this.modalEl.addClass("finplans-modal");
+    this.renderList();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+
+  private renderList(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+
+    let totalSpent = 0;
+    for (const item of this.expenses) {
+      totalSpent += item.amount;
+    }
+    const remaining = this.summary.pocket.amount - totalSpent;
+
+    const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
+    metaRow.createSpan({
+      cls: "finplans-modal-submeta",
+      text: `Spent ${formatMoney(totalSpent, this.currencySymbol)} of ${formatMoney(this.summary.pocket.amount, this.currencySymbol)}`
+    });
+    metaRow.createSpan({
+      cls: remaining < 0 ? "finplans-modal-badge is-negative" : "finplans-modal-badge",
+      text: `Remaining: ${formatMoney(remaining, this.currencySymbol)}`
+    });
+
+    if (this.expenses.length === 0) {
+      contentEl.createDiv({
+        cls: "finplans-empty-state",
+        text: "No expenses logged yet."
+      });
+      return;
+    }
+
+    const list = contentEl.createDiv({ cls: "finplans-entry-list" });
+    for (const item of this.expenses) {
+      const row = list.createDiv({ cls: "finplans-entry-row" });
+      const info = row.createDiv({ cls: "finplans-entry-info" });
+
+      info.createSpan({
+        cls: "finplans-entry-amount",
+        text: formatMoney(item.amount, this.currencySymbol)
+      });
+
+      const metaParts: string[] = [];
+      if (item.note) {
+        metaParts.push(item.note);
+      }
+      if (item.createdAt) {
+        metaParts.push(formatLocalDateTime(item.createdAt));
+      }
+      if (metaParts.length > 0) {
+        info.createSpan({
+          cls: "finplans-entry-meta",
+          text: metaParts.join(" · ")
+        });
+      }
+
+      const delBtn = row.createEl("button", {
+        cls: "finplans-icon-btn finplans-danger-icon",
+        attr: {
+          type: "button",
+          "aria-label": "Delete expense"
+        }
+      });
+      setIcon(delBtn, "trash-2");
+      delBtn.disabled = this.busyPath === item.filePath;
+
+      delBtn.addEventListener("click", () => {
+        if (this.busyPath !== null) {
+          return;
+        }
+        this.busyPath = item.filePath;
+        delBtn.disabled = true;
+
+        void (async () => {
+          try {
+            await this.onDeleteExpense(item.filePath);
+            this.expenses = this.expenses.filter((e) => e.filePath !== item.filePath);
+            this.busyPath = null;
+            this.renderList();
+          } catch (err) {
+            this.busyPath = null;
+            delBtn.disabled = false;
+            const message = err instanceof Error ? err.message : "Failed to delete expense.";
+            new Notice(message);
+          }
+        })();
+      });
+    }
+  }
+}
