@@ -52,6 +52,7 @@ npm run build
 - [x] Final audit fixes & publishing prep (`LICENSE`, `README.md`, clean `manifest.json`, sync focus protection, `k`/`K` currency symbol boundary fix, compact `B` support)
 - [x] `0.1.1` release prep: raised `minAppVersion` to `1.7.2` for `workspace.revealLeaf()`, set `authorUrl`, updated `versions.json`, and added `.github/workflows/release.yml` with GitHub build provenance attestation
 - [x] `0.2.0` release: selectable/editable months (`ChangeMonthModal`, `renameMonth`, `deleteMonth`), duplicate-month guard, unified **View months** screen (`Upcoming`/`Current`/`Past`), mobile keyboard-safe modal/input positioning, floating `+` action bubbles (FAB), `Use remaining` quick-fill pill, and Enter flow (`PocketFormModal`)
+- [x] `0.2.1` release: fixed mobile text overflow, Obsidian default `<button>` fixed-height/`nowrap` overrides, removed redundant calendar icon from Month top bar, and switched Month cards to ultra-minimal 2-row layout
 
 ---
 
@@ -113,4 +114,11 @@ npm run build
 - Replaced History with unified **View months** screen (`renderMonthsListView`, accessible via calendar icon or tappable month title) showing `Upcoming`/`Current`/`Past` badges, full outcomes, and a FAB to plan a new month.
 - Replaced bottom full-width buttons with pane-scoped floating `+` bubbles (FAB) lifted above Obsidian's mobile bottom bar, added top-anchored scrollable mobile modals + `attachKeyboardSafeFocus`, added `Use remaining` quick-fill pill in `PocketActionModal`, and added `Enter` focus advance in `PocketFormModal`.
 - Bumped version to `0.2.0` across `manifest.json`, `package.json`, and `versions.json`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (25/25 passed across 3 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — `0.2.1` Mobile Text Overflow & Button Wrapping Fixes
+- Removed redundant calendar icon from the Month workspace top bar (`FinPlansView.ts`) since tapping `<Month Year> ▾` opens View months, freeing horizontal space for long month names.
+- Updated Month cards in `renderMonthsListView` to the ultra-minimal 2-row layout (`Month + badge | Remaining` on top row, `Spent X of Y` below).
+- Fixed Obsidian's default `<button>` fixed height and `white-space: nowrap` rules across `styles.css` (`.finplans-month-title-btn`, `.finplans-summary-card`, `.finplans-history-card`, `.finplans-template-row`, `.finplans-segmented-btn`, `.finplans-quick-fill-btn`, `.finplans-chip-btn`, `.finplans-btn-*`) and added `min-width: 0` + `overflow-wrap: anywhere` / `break-word` across flex/grid children.
+- Bumped version to `0.2.1` across `manifest.json`, `package.json`, and `versions.json`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (25/25 passed across 3 test files), `npm run build` (`main.js` built cleanly).

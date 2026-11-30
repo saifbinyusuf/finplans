@@ -830,19 +830,6 @@ export class FinPlansView extends ItemView {
         this.route = { kind: "recurring" };
         void this.render();
       });
-
-      const monthsBtn = navGroup.createEl("button", {
-        cls: "finplans-icon-btn",
-        attr: {
-          type: "button",
-          "aria-label": "View months"
-        }
-      });
-      setIcon(monthsBtn, "calendar");
-      monthsBtn.addEventListener("click", () => {
-        this.route = { kind: "months-list" };
-        void this.render();
-      });
     }
 
     const moreBtn = navGroup.createEl("button", {
@@ -1371,8 +1358,8 @@ export class FinPlansView extends ItemView {
           attr: { type: "button" }
         });
 
-        const left = card.createDiv({ cls: "finplans-history-left" });
-        const titleRow = left.createDiv({ cls: "finplans-history-title-row" });
+        const topRow = card.createDiv({ cls: "finplans-history-top" });
+        const titleRow = topRow.createDiv({ cls: "finplans-history-title-row" });
         titleRow.createSpan({
           cls: "finplans-pocket-name",
           text: formatMonthLabel(summary.month)
@@ -1389,24 +1376,16 @@ export class FinPlansView extends ItemView {
             : "Past";
         titleRow.createSpan({ cls: badgeCls, text: badgeText });
 
-        const metaParts = [
-          `Income ${formatMoney(summary.totalIncome, cardFormat)}`,
-          `Spent ${formatMoney(summary.totalSpent, cardFormat)}`
-        ];
-        if (summary.unallocated !== 0) {
-          metaParts.push(`Unallocated ${formatMoney(summary.unallocated, cardFormat)}`);
-        }
-        left.createDiv({
-          cls: "finplans-entry-meta",
-          text: metaParts.join(" · ")
-        });
-
-        const right = card.createDiv({ cls: "finplans-history-right" });
-        right.createSpan({
+        topRow.createSpan({
           cls: summary.totalRemaining < 0
             ? "finplans-history-remaining is-negative"
             : "finplans-history-remaining",
           text: formatMoney(summary.totalRemaining, cardFormat)
+        });
+
+        card.createDiv({
+          cls: "finplans-entry-meta",
+          text: `Spent ${formatMoney(summary.totalSpent, cardFormat)} of ${formatMoney(summary.totalIncome, cardFormat)}`
         });
 
         card.addEventListener("click", () => {
