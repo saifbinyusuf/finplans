@@ -1,7 +1,7 @@
 # FinPlans — Development Progress
 
-**Status:** Phase 0 complete — moving to Phase 1
-**Current Target:** Implement pure domain logic, money math, budget calculations, and YAML/Markdown codec with Vitest tests
+**Status:** Phase 1 complete — moving to Phase 2
+**Current Target:** Implement sync-safe Obsidian vault storage layer (`src/storage/vaultStore.ts`)
 
 ## Verification Commands
 ```bash
@@ -21,12 +21,12 @@ npm run build
 - [x] Phase 0 verification loop passed & committed
 
 ### Phase 1 — Pure Domain Logic & Markdown Codec (Vitest)
-- [ ] `src/types.ts`
-- [ ] `src/logic/money.ts`
-- [ ] `src/logic/budget.ts`
-- [ ] `src/storage/markdown.ts`
-- [ ] `tests/money.test.ts`, `tests/budget.test.ts`, `tests/markdown.test.ts`
-- [ ] Phase 1 verification loop passed & committed
+- [x] `src/types.ts`
+- [x] `src/logic/money.ts`
+- [x] `src/logic/budget.ts`
+- [x] `src/storage/markdown.ts`
+- [x] `tests/money.test.ts`, `tests/budget.test.ts`, `tests/markdown.test.ts`
+- [x] Phase 1 verification loop passed & committed
 
 ### Phase 2 — Sync-Safe Vault Storage Layer
 - [ ] `src/storage/vaultStore.ts`
@@ -52,3 +52,8 @@ npm run build
 - Scaffolded repository (`package.json`, `manifest.json`, `versions.json`, `tsconfig.json`, `esbuild.config.mjs`, `vitest.config.ts`, `eslint.config.mjs`, `AGENTS.md`, `PROGRESS.md`).
 - Configured `eslint-plugin-obsidianmd` (`0.6.0`) flat config with `"FinPlans"` allowlisted under `obsidianmd/ui/sentence-case`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (1/1 smoke test passed), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — Phase 1 Complete
+- Implemented `src/types.ts`, `src/logic/money.ts` (minor-unit math + South Asian digit grouping), `src/logic/budget.ts` (summary calculations + helpers), and `src/storage/markdown.ts` (YAML frontmatter + readable Markdown body codec).
+- Added 18 Vitest tests across `tests/money.test.ts`, `tests/budget.test.ts`, and `tests/markdown.test.ts`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (18/18 passed), `npm run build` (`main.js` built cleanly).

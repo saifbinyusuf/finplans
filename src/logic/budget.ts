@@ -1,0 +1,191 @@
+import type {
+  ExpenseEntry,
+  MinorUnits,
+  MonthBudgetSummary,
+  MonthlyPlan,
+  PocketSummary,
+  RecurringConfig
+} from "../types";
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December"
+] as const;
+
+/** Validates a calendar month key in `YYYY-MM` format. */
+export function isValidMonthKey(month: string): boolean {
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match) {
+    return false;
+  }
+  const monthNum = Number.parseInt(match[2] ?? "0", 10);
+  return monthNum >= 1 && monthNum <= 12;
+}
+
+/** Returns the local calendar month key (`YYYY-MM`). */
+export function getCurrentMonthKey(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${year}-${month}`;
+}
+
+/** Formats `"2026-11"` into `"November 2026"`. */
+export function formatMonthLabel(monthKey: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
+  if (!match) {
+    return monthKey;
+  }
+  const year = match[1];
+  const monthIdx = Number.parseInt(match[2] ?? "0", 10) - 1;
+  const monthName = MONTH_NAMES[monthIdx];
+  if (!monthName) {
+    return monthKey;
+  }
+  return `${monthName} ${year}`;
+}
+
+/** Formats an ISO timestamp into a short readable local date/time string. */
+export function formatLocalDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  const monthAbbr = MONTH_NAMES[date.getMonth()]?.slice(0, 3) ?? "";
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${monthAbbr} ${day}, ${hours}:${minutes}`;
+}
+
+/** Generates random lowercase alphanumeric characters using Web Crypto when available. */
+export function generateRandomChars(length: number): string {
+  const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const result: string[] = [];
+
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < length; i++) {
+      const byte = bytes[i] ?? 0;
+      result.push(alphabet[byte % alphabet.length] ?? "a");
+    }
+    return result.join("");
+  }
+
+  for (let i = 0; i < length; i++) {
+    const idx = Math.floor(Math.random() * alphabet.length);
+    result.push(alphabet[idx] ?? "a");
+  }
+  return result.join("");
+}
+
+/** Generates a compact unique ID with an optional prefix (e.g. `pkt_a9k2m1`). */
+export function generateShortId(prefix = ""): string {
+  const token = generateRandomChars(6);
+  return prefix ? `${prefix}_${token}` : token;
+}
+
+/** Creates a fresh monthly plan pre-filled from recurring templates (zero rollover). */
+export function createInitialPlanFromRecurring(
+  month: string,
+  recurring: RecurringConfig
+): MonthlyPlan {
+  return {
+    month,
+    baseIncome: recurring.defaultIncome,
+    extraIncomes: [],
+    pockets: recurring.pockets.map((template) => ({
+      id: template.id,
+      name: template.name,
+      amount: template.amount,
+      isRecurring: true
+    }))
+  };
+}
+
+/**
+ * Computes all monthly summary metrics using integer minor units:
+ * - `totalIncome = baseIncome + sum(extraIncomes)`
+ * - `unallocated = totalIncome - sum(pocket.amount)`
+ * - `pocket.remaining = pocket.amount - sum(pocket.expenses)`
+ * - `totalRemaining = sum(pocket.remaining)` (excludes unallocated)
+ */
+export function computeMonthSummary(
+  plan: MonthlyPlan,
+  expenses: ExpenseEntry[]
+): MonthBudgetSummary {
+  let extraIncomeTotal: MinorUnits = 0;
+  for (const entry of plan.extraIncomes) {
+    extraIncomeTotal += entry.amount;
+  }
+
+  const totalIncome: MinorUnits = plan.baseIncome + extraIncomeTotal;
+
+  const grouped = new Map<string, ExpenseEntry[]>();
+  for (const pocket of plan.pockets) {
+    grouped.set(pocket.id, []);
+  }
+
+  for (const expense of expenses) {
+    const list = grouped.get(expense.pocketId);
+    if (list) {
+      list.push(expense);
+    }
+  }
+
+  let totalAllocated: MinorUnits = 0;
+  let totalSpent: MinorUnits = 0;
+  let totalRemaining: MinorUnits = 0;
+
+  const pockets: PocketSummary[] = plan.pockets.map((pocket) => {
+    const pocketExpenses = [...(grouped.get(pocket.id) ?? [])].sort((a, b) => {
+      const timeCmp = b.createdAt.localeCompare(a.createdAt);
+      if (timeCmp !== 0) {
+        return timeCmp;
+      }
+      return b.filePath.localeCompare(a.filePath);
+    });
+
+    let spent: MinorUnits = 0;
+    for (const item of pocketExpenses) {
+      spent += item.amount;
+    }
+
+    const remaining: MinorUnits = pocket.amount - spent;
+    totalAllocated += pocket.amount;
+    totalSpent += spent;
+    totalRemaining += remaining;
+
+    return {
+      pocket,
+      spent,
+      remaining,
+      expenseCount: pocketExpenses.length,
+      expenses: pocketExpenses
+    };
+  });
+
+  const unallocated: MinorUnits = totalIncome - totalAllocated;
+
+  return {
+    month: plan.month,
+    baseIncome: plan.baseIncome,
+    extraIncomeTotal,
+    totalIncome,
+    totalAllocated,
+    totalSpent,
+    unallocated,
+    totalRemaining,
+    pockets
+  };
+}

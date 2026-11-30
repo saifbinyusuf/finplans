@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import {
+  computeMonthSummary,
+  createInitialPlanFromRecurring,
+  formatMonthLabel,
+  getCurrentMonthKey,
+  isValidMonthKey
+} from "../src/logic/budget";
+import type { ExpenseEntry, MonthlyPlan, RecurringConfig } from "../src/types";
+
+describe("month key helpers", () => {
+  it("validates and formats YYYY-MM keys", () => {
+    expect(isValidMonthKey("2026-11")).toBe(true);
+    expect(isValidMonthKey("2026-01")).toBe(true);
+    expect(isValidMonthKey("2026-12")).toBe(true);
+    expect(isValidMonthKey("2026-00")).toBe(false);
+    expect(isValidMonthKey("2026-13")).toBe(false);
+    expect(isValidMonthKey("26-11")).toBe(false);
+
+    expect(formatMonthLabel("2026-11")).toBe("November 2026");
+    expect(formatMonthLabel("2026-01")).toBe("January 2026");
+    expect(getCurrentMonthKey(new Date(2026, 10, 15))).toBe("2026-11");
+  });
+});
+
+describe("createInitialPlanFromRecurring", () => {
+  it("clones recurring pockets with isRecurring=true and empty extraIncomes", () => {
+    const recurring: RecurringConfig = {
+      defaultIncome: 5000000,
+      pockets: [
+        { id: "pkt_rent", name: "Rent", amount: 1500000 },
+        { id: "pkt_food", name: "Food", amount: 1000000 }
+      ]
+    };
+
+    const plan = createInitialPlanFromRecurring("2026-11", recurring);
+    expect(plan.month).toBe("2026-11");
+    expect(plan.baseIncome).toBe(5000000);
+    expect(plan.extraIncomes).toEqual([]);
+    expect(plan.pockets).toEqual([
+      { id: "pkt_rent", name: "Rent", amount: 1500000, isRecurring: true },
+      { id: "pkt_food", name: "Food", amount: 1000000, isRecurring: true }
+    ]);
+  });
+});
+
+describe("computeMonthSummary", () => {
+  it("computes total income, unallocated, pocket remainders, and total remaining", () => {
+    const plan: MonthlyPlan = {
+      month: "2026-11",
+      baseIncome: 5000000, // 50,000
+      extraIncomes: [
+        { id: "inc_1", amount: 500000, note: "Bonus", createdAt: "2026-11-05T10:00:00Z" }
+      ],
+      pockets: [
+        { id: "pkt_rent", name: "Rent", amount: 1500000, isRecurring: true },
+        { id: "pkt_food", name: "Food", amount: 1000000, isRecurring: true }
+      ]
+    };
+
+    const expenses: ExpenseEntry[] = [
+      {
+        filePath: "FinPlans/2026-11/expenses/2026-11-02-a.md",
+        pocketId: "pkt_food",
+        amount: 25050,
+        note: "Lunch",
+        createdAt: "2026-11-02T12:00:00.000Z"
+      },
+      {
+        filePath: "FinPlans/2026-11/expenses/2026-11-05-b.md",
+        pocketId: "pkt_food",
+        amount: 100000,
+        note: "Groceries",
+        createdAt: "2026-11-05T18:00:00.000Z"
+      },
+      {
+        filePath: "FinPlans/2026-11/expenses/2026-11-03-orphan.md",
+        pocketId: "pkt_deleted",
+        amount: 99900,
+        note: "Should be ignored",
+        createdAt: "2026-11-03T09:00:00.000Z"
+      }
+    ];
+
+    const summary = computeMonthSummary(plan, expenses);
+
+    expect(summary.totalIncome).toBe(5500000);
+    expect(summary.extraIncomeTotal).toBe(500000);
+    expect(summary.totalAllocated).toBe(2500000);
+    expect(summary.unallocated).toBe(3000000);
+    expect(summary.totalSpent).toBe(125050);
+    // Remaining = (15,000 - 0) + (10,000 - 1,250.50) = 23,749.50 (excludes unallocated)
+    expect(summary.totalRemaining).toBe(2374950);
+
+    const food = summary.pockets[1];
+    expect(food?.spent).toBe(125050);
+    expect(food?.remaining).toBe(874950);
+    expect(food?.expenseCount).toBe(2);
+    // Sorted newest-first
+    expect(food?.expenses[0]?.note).toBe("Groceries");
+    expect(food?.expenses[1]?.note).toBe("Lunch");
+  });
+
+  it("allows negative unallocated and negative overspent pocket remainders", () => {
+    const plan: MonthlyPlan = {
+      month: "2026-11",
+      baseIncome: 1000000, // 10,000
+      extraIncomes: [],
+      pockets: [
+        { id: "pkt_1", name: "Bills", amount: 800000, isRecurring: true },
+        { id: "pkt_2", name: "Fun", amount: 400000, isRecurring: false }
+      ]
+    };
+
+    const expenses: ExpenseEntry[] = [
+      {
+        filePath: "a.md",
+        pocketId: "pkt_1",
+        amount: 900000, // overspent by 1,000
+        note: "Repair",
+        createdAt: "2026-11-10T10:00:00.000Z"
+      },
+      {
+        filePath: "b.md",
+        pocketId: "pkt_2",
+        amount: 350000, // remaining 500
+        note: "Movie",
+        createdAt: "2026-11-11T10:00:00.000Z"
+      }
+    ];
+
+    const summary = computeMonthSummary(plan, expenses);
+    expect(summary.unallocated).toBe(-200000); // 10,000 - 12,000 = -2,000
+    expect(summary.pockets[0]?.remaining).toBe(-100000); // -1,000
+    expect(summary.pockets[1]?.remaining).toBe(50000); // +500
+    expect(summary.totalRemaining).toBe(-50000); // -1,000 + 500 = -500
+  });
+});
