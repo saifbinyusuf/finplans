@@ -1,6 +1,6 @@
 {
   "name": "finplans",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Manage monthly income and expense pockets with recurring templates and plain Markdown storage.",
   "private": true,
   "main": "main.js",

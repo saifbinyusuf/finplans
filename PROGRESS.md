@@ -50,6 +50,7 @@ npm run build
 - [x] Fade zero-remaining pockets (`.is-depleted`) and sort them to the bottom of the pocket list (`orderPocketSummaries` in `src/logic/budget.ts`, `src/views/FinPlansView.ts`, `styles.css`)
 - [x] Expanded settings in `src/settings.ts` & `src/types.ts`: currency symbol position, number grouping (`standard` default, `south-asian`, `none`), decimal display (`auto`, `always`, `none`), compact `k`/`M` cards mode, toggleable empty-pocket fading/sorting, toggleable progress bars, and `12h`/`24h` time format
 - [x] Final audit fixes & publishing prep (`LICENSE`, `README.md`, clean `manifest.json`, sync focus protection, `k`/`K` currency symbol boundary fix, compact `B` support)
+- [x] `0.1.1` release prep: raised `minAppVersion` to `1.7.2` for `workspace.revealLeaf()`, set `authorUrl`, updated `versions.json`, and added `.github/workflows/release.yml` with GitHub build provenance attestation
 
 ---
 
@@ -97,4 +98,10 @@ npm run build
 - Added `B` (billions) support to `formatCompactMagnitude` for amounts >= 1B or rounding up from 999.99M.
 - Hardened `FinPlansView.refresh()` and `renderMonthSetup()` against external vault-sync refreshes interrupting focused inputs, wiping an active Start-of-month draft, or keeping stale drafts after changing the Data folder setting.
 - Added `LICENSE` (MIT), `README.md`, and removed empty `authorUrl` from `manifest.json` so `obsidianmd/validate-license` and `obsidianmd/validate-manifest` pass cleanly.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (24/24 passed across 3 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — `0.1.1` Release & Provenance Workflow
+- Raised `minAppVersion` to `1.7.2` in `manifest.json` and `versions.json` because `workspace.revealLeaf()` in `src/main.ts` requires Obsidian `1.7.2+`.
+- Set `authorUrl` (`https://github.com/saifbinyusuf`) and bumped plugin version to `0.1.1` in `manifest.json` and `package.json`.
+- Added `.github/workflows/release.yml` using `actions/attest-build-provenance@v2` and `softprops/action-gh-release@v2` to automatically verify, attest, and publish `main.js`, `manifest.json`, and `styles.css` on semver tag pushes.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (24/24 passed across 3 test files), `npm run build` (`main.js` built cleanly).
