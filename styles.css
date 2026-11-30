@@ -37,7 +37,7 @@
 }
 
 /* Floating "+" action bubble */
-.finplans-fab {
+.finplans-container button.finplans-fab {
   position: absolute;
   right: 20px;
   bottom: calc(20px + env(safe-area-inset-bottom, 0px));
@@ -60,12 +60,12 @@
   height: 24px;
 }
 
-body.is-mobile .finplans-fab {
-  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+body.is-mobile .finplans-container button.finplans-fab {
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
 }
 
 body.is-mobile .finplans-root {
-  padding-bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(180px + env(safe-area-inset-bottom, 0px));
 }
 
 body.is-mobile .finplans-root-form {
@@ -98,51 +98,15 @@ body.is-mobile .finplans-root-form {
   flex: 1;
 }
 
-.finplans-month-title-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 6px;
-  min-width: 0;
-  flex: 1 1 auto;
-  min-height: 44px;
-  height: auto;
-  white-space: normal;
-  line-height: 1.25;
-  padding: 6px 8px 6px 0;
-  margin: 0;
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  cursor: pointer;
-  text-align: left;
-  color: var(--text-normal);
-}
-
-.finplans-month-title-btn:hover,
-.finplans-month-title-btn:focus-visible {
-  color: var(--interactive-accent);
-}
-
-.finplans-month-title-chevron {
-  display: inline-flex;
-  flex-shrink: 0;
-  color: var(--text-muted);
-}
-
-.finplans-month-title-chevron svg {
-  width: 16px;
-  height: 16px;
-}
-
 .finplans-month-title {
   margin: 0;
   min-width: 0;
+  flex: 1;
   font-size: var(--font-ui-large);
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: break-word;
-  color: inherit;
+  color: var(--text-normal);
 }
 
 .finplans-subtitle {
@@ -158,28 +122,31 @@ body.is-mobile .finplans-root-form {
   flex-shrink: 0;
 }
 
-.finplans-icon-btn {
+.finplans-container button.finplans-icon-btn {
   min-width: 44px;
   min-height: 44px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-m);
-  background: transparent;
+  background-color: transparent;
+  box-shadow: none;
   color: var(--text-muted);
   border: 1px solid transparent;
   cursor: pointer;
 }
 
-.finplans-icon-btn:hover,
-.finplans-icon-btn:focus-visible {
-  background: var(--background-modifier-hover);
+.finplans-container button.finplans-icon-btn:hover,
+.finplans-container button.finplans-icon-btn:focus-visible {
+  background-color: var(--background-modifier-hover);
   color: var(--text-normal);
 }
 
-.finplans-danger-icon:hover,
-.finplans-danger-icon:focus-visible {
+.finplans-container button.finplans-danger-icon:hover,
+.finplans-container button.finplans-danger-icon:focus-visible {
   color: var(--text-error);
 }
 
@@ -929,12 +896,12 @@ body.is-mobile .finplans-modal {
 }
 
 @media (max-width: 600px) {
-  .finplans-fab {
-    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  .finplans-container button.finplans-fab {
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   }
 
   .finplans-root {
-    padding: var(--size-4-3) var(--size-4-3) calc(168px + env(safe-area-inset-bottom, 0px));
+    padding: var(--size-4-3) var(--size-4-3) calc(180px + env(safe-area-inset-bottom, 0px));
   }
 
   .finplans-root-form {

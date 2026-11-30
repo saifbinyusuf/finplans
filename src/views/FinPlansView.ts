@@ -743,26 +743,6 @@ export class FinPlansView extends ItemView {
     }
   }
 
-  private renderMonthTitleButton(topBar: HTMLElement, month: string): void {
-    const titleBtn = topBar.createEl("button", {
-      cls: "finplans-month-title-btn",
-      attr: {
-        type: "button",
-        "aria-label": "View all months"
-      }
-    });
-    titleBtn.createSpan({
-      cls: "finplans-month-title",
-      text: formatMonthLabel(month)
-    });
-    const chevron = titleBtn.createSpan({ cls: "finplans-month-title-chevron" });
-    setIcon(chevron, "chevron-down");
-    titleBtn.addEventListener("click", () => {
-      this.route = { kind: "months-list" };
-      void this.render();
-    });
-  }
-
   private renderMonthWorkspace(
     container: HTMLElement,
     plan: MonthlyPlan,
@@ -814,7 +794,10 @@ export class FinPlansView extends ItemView {
     }
 
     const topBar = root.createDiv({ cls: "finplans-topbar" });
-    this.renderMonthTitleButton(topBar, plan.month);
+    topBar.createEl("h2", {
+      cls: "finplans-month-title",
+      text: formatMonthLabel(plan.month)
+    });
 
     const navGroup = topBar.createDiv({ cls: "finplans-nav-icons" });
     if (monthKind === "current") {
@@ -828,6 +811,19 @@ export class FinPlansView extends ItemView {
       setIcon(recurringBtn, "repeat");
       recurringBtn.addEventListener("click", () => {
         this.route = { kind: "recurring" };
+        void this.render();
+      });
+
+      const monthsBtn = navGroup.createEl("button", {
+        cls: "finplans-icon-btn",
+        attr: {
+          type: "button",
+          "aria-label": "View months"
+        }
+      });
+      setIcon(monthsBtn, "calendar");
+      monthsBtn.addEventListener("click", () => {
+        this.route = { kind: "months-list" };
         void this.render();
       });
     }
