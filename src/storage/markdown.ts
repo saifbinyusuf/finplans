@@ -4,10 +4,12 @@ import type {
   ExpenseEntry,
   ExtraIncome,
   MinorUnits,
+  MoneyFormatOptions,
   MonthlyPlan,
   Pocket,
   RecurringConfig,
-  RecurringPocketTemplate
+  RecurringPocketTemplate,
+  TimeFormat
 } from "../types";
 
 function yamlQuote(value: string): string {
@@ -137,7 +139,7 @@ function parseStructuredFrontmatter(yaml: string): YamlTopMap {
 /** Serializes `recurring.md` with YAML frontmatter + concise readable Markdown body. */
 export function serializeRecurringMarkdown(
   config: RecurringConfig,
-  currencySymbol: string
+  moneyFormat: string | MoneyFormatOptions
 ): string {
   const lines: string[] = [
     "---",
@@ -157,13 +159,13 @@ export function serializeRecurringMarkdown(
 
   lines.push("---", "");
   lines.push("# Recurring budget templates", "");
-  lines.push(`Default monthly income: ${formatMoney(config.defaultIncome, currencySymbol)}`, "");
+  lines.push(`Default monthly income: ${formatMoney(config.defaultIncome, moneyFormat)}`, "");
 
   if (config.pockets.length === 0) {
     lines.push("No recurring pockets configured.");
   } else {
     for (const pocket of config.pockets) {
-      lines.push(`- ${pocket.name}: ${formatMoney(pocket.amount, currencySymbol)}`);
+      lines.push(`- ${pocket.name}: ${formatMoney(pocket.amount, moneyFormat)}`);
     }
   }
 
@@ -199,7 +201,7 @@ export function parseRecurringMarkdown(content: string): RecurringConfig {
 /** Serializes `YYYY-MM/plan.md` with YAML frontmatter + readable Markdown summary. */
 export function serializePlanMarkdown(
   plan: MonthlyPlan,
-  currencySymbol: string
+  moneyFormat: string | MoneyFormatOptions
 ): string {
   const lines: string[] = [
     "---",
@@ -233,20 +235,20 @@ export function serializePlanMarkdown(
 
   lines.push("---", "");
   lines.push(`# FinPlans — ${plan.month}`, "");
-  lines.push(`- Base income: ${formatMoney(plan.baseIncome, currencySymbol)}`);
+  lines.push(`- Base income: ${formatMoney(plan.baseIncome, moneyFormat)}`);
 
   let extraTotal = 0;
   for (const item of plan.extraIncomes) {
     extraTotal += item.amount;
   }
-  lines.push(`- Extra income: ${formatMoney(extraTotal, currencySymbol)}`);
+  lines.push(`- Extra income: ${formatMoney(extraTotal, moneyFormat)}`);
   lines.push(`- Allocated pockets: ${plan.pockets.length}`, "");
 
   if (plan.pockets.length > 0) {
     lines.push("## Pockets", "");
     for (const pocket of plan.pockets) {
       const tag = pocket.isRecurring ? " _(recurring)_" : "";
-      lines.push(`- ${pocket.name}: ${formatMoney(pocket.amount, currencySymbol)}${tag}`);
+      lines.push(`- ${pocket.name}: ${formatMoney(pocket.amount, moneyFormat)}${tag}`);
     }
     lines.push("");
   }
@@ -304,7 +306,8 @@ export function parsePlanMarkdown(content: string, fallbackMonth: string): Month
 export function serializeExpenseMarkdown(
   expense: Omit<ExpenseEntry, "filePath">,
   pocketName: string,
-  currencySymbol: string
+  moneyFormat: string | MoneyFormatOptions,
+  timeFormat: TimeFormat = "12h"
 ): string {
   const lines: string[] = [
     "---",
@@ -314,7 +317,7 @@ export function serializeExpenseMarkdown(
     `created_at: ${yamlQuote(expense.createdAt)}`,
     "---",
     "",
-    `# Expense — ${formatMoney(expense.amount, currencySymbol)}`,
+    `# Expense — ${formatMoney(expense.amount, moneyFormat)}`,
     "",
     `- Pocket: ${pocketName}`
   ];
@@ -322,7 +325,7 @@ export function serializeExpenseMarkdown(
   if (expense.note.trim()) {
     lines.push(`- Note: ${expense.note.trim()}`);
   }
-  lines.push(`- Recorded: ${formatLocalDateTime(expense.createdAt)}`, "");
+  lines.push(`- Recorded: ${formatLocalDateTime(expense.createdAt, timeFormat)}`, "");
 
   return lines.join("\n");
 }

@@ -48,6 +48,7 @@ npm run build
 - [x] Live `k`/`K` shorthand auto-conversion (`5k` -> `5000`) across all money inputs (`src/logic/money.ts`, `src/modals/moneyInput.ts`)
 - [x] Month 3-dots (`⋮`) menu with `"Refresh template"` to load newly added recurring pockets into any month (`src/logic/budget.ts`, `src/storage/vaultStore.ts`, `src/views/FinPlansView.ts`)
 - [x] Fade zero-remaining pockets (`.is-depleted`) and sort them to the bottom of the pocket list (`orderPocketSummaries` in `src/logic/budget.ts`, `src/views/FinPlansView.ts`, `styles.css`)
+- [x] Expanded settings in `src/settings.ts` & `src/types.ts`: currency symbol position, number grouping (`standard` default, `south-asian`, `none`), decimal display (`auto`, `always`, `none`), compact `k`/`M` cards mode, toggleable empty-pocket fading/sorting, toggleable progress bars, and `12h`/`24h` time format
 
 ---
 
@@ -84,3 +85,8 @@ npm run build
 - Added `orderPocketSummaries` in `src/logic/budget.ts` so active and overspent pockets (`remaining !== 0`) stay at the top and zero-remaining pockets (`remaining === 0`) sort cleanly to the bottom in stable order.
 - Added `.finplans-pocket-card.is-depleted` styling in `styles.css` (`opacity: 0.55`, `0.85` on hover/focus) and applied it in `src/views/FinPlansView.ts`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (23/23 passed across 3 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — Expanded Display & Interface Settings
+- Added 7 new settings across 3 groups (`Storage`, `Currency and numbers`, `Interface`) in `src/settings.ts` (both Obsidian 1.13+ declarative `getSettingDefinitions()` and `< 1.13.0` `display()` fallback) and `src/main.ts` (`loadSettings()`).
+- Updated `src/logic/money.ts`, `src/logic/budget.ts`, `src/storage/markdown.ts`, `src/storage/vaultStore.ts`, `src/modals/*`, and `src/views/FinPlansView.ts` to support standard (default), South Asian, and ungrouped commas; prefix/suffix currency placement; auto/always/whole decimals; compact `k`/`M` cards mode (keeping exact numbers in modals, Manage expenses, and Markdown files); toggleable fading/sorting for empty pockets; toggleable progress bars; and 12-hour (default) vs 24-hour timestamps.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (24/24 passed across 3 test files), `npm run build` (`main.js` built cleanly).

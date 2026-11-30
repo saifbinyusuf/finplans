@@ -1,7 +1,13 @@
 import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatLocalDateTime } from "../logic/budget";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
-import type { ExtraIncome, MinorUnits, MonthlyPlan } from "../types";
+import type {
+  ExtraIncome,
+  MinorUnits,
+  MoneyFormatOptions,
+  MonthlyPlan,
+  TimeFormat
+} from "../types";
 import { attachMoneyShorthand } from "./moneyInput";
 
 type IncomeActionTab = "add" | "change";
@@ -24,7 +30,8 @@ export class IncomeActionModal extends Modal {
   constructor(
     app: App,
     private plan: MonthlyPlan,
-    private readonly currencySymbol: string,
+    private readonly moneyFormat: MoneyFormatOptions,
+    private readonly timeFormat: TimeFormat,
     private readonly callbacks: IncomeActionCallbacks
   ) {
     super(app);
@@ -58,11 +65,11 @@ export class IncomeActionModal extends Modal {
     const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
     metaRow.createSpan({
       cls: "finplans-modal-badge",
-      text: `Total: ${formatMoney(totalIncome, this.currencySymbol)}`
+      text: `Total: ${formatMoney(totalIncome, this.moneyFormat)}`
     });
     metaRow.createSpan({
       cls: "finplans-modal-submeta",
-      text: `Base: ${formatMoney(this.plan.baseIncome, this.currencySymbol)}`
+      text: `Base: ${formatMoney(this.plan.baseIncome, this.moneyFormat)}`
     });
 
     const segmented = contentEl.createDiv({ cls: "finplans-segmented" });
@@ -107,12 +114,13 @@ export class IncomeActionModal extends Modal {
   }
 
   private renderAddIncomeForm(container: HTMLElement): void {
+    const sym = this.moneyFormat.currencySymbol;
     const form = container.createEl("form", { cls: "finplans-form" });
 
     const amountField = form.createDiv({ cls: "finplans-field" });
     amountField.createEl("label", {
       cls: "finplans-label",
-      text: `Amount to add (${this.currencySymbol})`,
+      text: `Amount to add (${sym})`,
       attr: { for: "finplans-income-add" }
     });
     const amountInput = amountField.createEl("input", {
@@ -124,7 +132,7 @@ export class IncomeActionModal extends Modal {
         placeholder: "0"
       }
     });
-    attachMoneyShorthand(amountInput, this.currencySymbol);
+    attachMoneyShorthand(amountInput, sym);
 
     const noteField = form.createDiv({ cls: "finplans-field" });
     noteField.createEl("label", {
@@ -158,7 +166,7 @@ export class IncomeActionModal extends Modal {
 
       const parsed = parseMoneyInput(amountInput.value, {
         allowZero: false,
-        currencySymbol: this.currencySymbol
+        currencySymbol: sym
       });
       if (parsed === null) {
         errorEl.setText("Enter a valid amount greater than 0.");
@@ -190,12 +198,13 @@ export class IncomeActionModal extends Modal {
   }
 
   private renderChangeBaseForm(container: HTMLElement, extraTotal: MinorUnits): void {
+    const sym = this.moneyFormat.currencySymbol;
     const form = container.createEl("form", { cls: "finplans-form" });
 
     const baseField = form.createDiv({ cls: "finplans-field" });
     baseField.createEl("label", {
       cls: "finplans-label",
-      text: `Base income (${this.currencySymbol})`,
+      text: `Base income (${sym})`,
       attr: { for: "finplans-income-base" }
     });
     const baseInput = baseField.createEl("input", {
@@ -208,12 +217,12 @@ export class IncomeActionModal extends Modal {
       }
     });
     baseInput.value = formatInputAmount(this.plan.baseIncome);
-    attachMoneyShorthand(baseInput, this.currencySymbol);
+    attachMoneyShorthand(baseInput, sym);
 
     if (extraTotal > 0) {
       form.createDiv({
         cls: "finplans-hint",
-        text: `Extra added: +${formatMoney(extraTotal, this.currencySymbol)}`
+        text: `Extra added: +${formatMoney(extraTotal, this.moneyFormat)}`
       });
     }
 
@@ -234,7 +243,7 @@ export class IncomeActionModal extends Modal {
 
       const parsed = parseMoneyInput(baseInput.value, {
         allowZero: true,
-        currencySymbol: this.currencySymbol
+        currencySymbol: sym
       });
       if (parsed === null) {
         errorEl.setText("Enter a valid non-negative amount.");
@@ -288,14 +297,14 @@ export class IncomeActionModal extends Modal {
     const info = row.createDiv({ cls: "finplans-entry-info" });
     info.createSpan({
       cls: "finplans-entry-amount",
-      text: `+${formatMoney(entry.amount, this.currencySymbol)}`
+      text: `+${formatMoney(entry.amount, this.moneyFormat)}`
     });
     const metaParts: string[] = [];
     if (entry.note) {
       metaParts.push(entry.note);
     }
     if (entry.createdAt) {
-      metaParts.push(formatLocalDateTime(entry.createdAt));
+      metaParts.push(formatLocalDateTime(entry.createdAt, this.timeFormat));
     }
     if (metaParts.length > 0) {
       info.createSpan({

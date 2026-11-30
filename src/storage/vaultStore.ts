@@ -9,6 +9,7 @@ import type {
   ExpenseEntry,
   FinPlansSettings,
   MinorUnits,
+  MoneyFormatOptions,
   MonthlyPlan,
   Pocket,
   RecurringConfig
@@ -34,8 +35,23 @@ export class VaultStore {
     private readonly getSettings: () => FinPlansSettings
   ) {}
 
+  getCurrentSettings(): FinPlansSettings {
+    return this.getSettings();
+  }
+
   getCurrencySymbol(): string {
     return this.getSettings().currencySymbol.trim() || "৳";
+  }
+
+  getMoneyFormatOptions(allowCompact = false): MoneyFormatOptions {
+    const s = this.getSettings();
+    return {
+      currencySymbol: s.currencySymbol.trim() || "৳",
+      currencyPosition: s.currencyPosition,
+      numberGrouping: s.numberGrouping,
+      decimalDisplay: s.decimalDisplay,
+      compact: allowCompact && s.compactNumbers
+    };
   }
 
   getRootPath(): string {
@@ -122,7 +138,7 @@ export class VaultStore {
   }
 
   async saveRecurring(config: RecurringConfig): Promise<void> {
-    const content = serializeRecurringMarkdown(config, this.getCurrencySymbol());
+    const content = serializeRecurringMarkdown(config, this.getMoneyFormatOptions(false));
     await this.writeTextFile(this.getRecurringPath(), content);
   }
 
@@ -141,7 +157,7 @@ export class VaultStore {
   }
 
   async saveMonthPlan(plan: MonthlyPlan): Promise<void> {
-    const content = serializePlanMarkdown(plan, this.getCurrencySymbol());
+    const content = serializePlanMarkdown(plan, this.getMoneyFormatOptions(false));
     await this.writeTextFile(this.getPlanPath(plan.month), content);
   }
 
@@ -226,7 +242,8 @@ export class VaultStore {
         createdAt
       },
       pocket.name,
-      this.getCurrencySymbol()
+      this.getMoneyFormatOptions(false),
+      this.getSettings().timeFormat
     );
 
     await this.app.vault.create(filePath, content);

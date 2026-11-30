@@ -4,7 +4,8 @@ import type {
   MonthBudgetSummary,
   MonthlyPlan,
   PocketSummary,
-  RecurringConfig
+  RecurringConfig,
+  TimeFormat
 } from "../types";
 
 const MONTH_NAMES = [
@@ -55,16 +56,24 @@ export function formatMonthLabel(monthKey: string): string {
 }
 
 /** Formats an ISO timestamp into a short readable local date/time string. */
-export function formatLocalDateTime(iso: string): string {
+export function formatLocalDateTime(iso: string, timeFormat: TimeFormat = "12h"): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return iso;
   }
   const monthAbbr = MONTH_NAMES[date.getMonth()]?.slice(0, 3) ?? "";
   const day = String(date.getDate()).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
+  const rawHours = date.getHours();
   const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${monthAbbr} ${day}, ${hours}:${minutes}`;
+
+  if (timeFormat === "24h") {
+    const hh24 = String(rawHours).padStart(2, "0");
+    return `${monthAbbr} ${day}, ${hh24}:${minutes}`;
+  }
+
+  const period = rawHours >= 12 ? "PM" : "AM";
+  const hh12 = rawHours % 12 || 12;
+  return `${monthAbbr} ${day}, ${hh12}:${minutes} ${period}`;
 }
 
 /** Generates random lowercase alphanumeric characters using Web Crypto when available. */

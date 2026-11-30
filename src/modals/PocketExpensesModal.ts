@@ -1,7 +1,7 @@
 import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatLocalDateTime } from "../logic/budget";
 import { formatMoney } from "../logic/money";
-import type { ExpenseEntry, PocketSummary } from "../types";
+import type { ExpenseEntry, MoneyFormatOptions, PocketSummary, TimeFormat } from "../types";
 
 /**
  * Opened from the pocket 3-dots menu ("Manage expenses") to inspect
@@ -14,7 +14,8 @@ export class PocketExpensesModal extends Modal {
   constructor(
     app: App,
     private readonly summary: PocketSummary,
-    private readonly currencySymbol: string,
+    private readonly moneyFormat: MoneyFormatOptions,
+    private readonly timeFormat: TimeFormat,
     private readonly onDeleteExpense: (filePath: string) => Promise<void>
   ) {
     super(app);
@@ -44,11 +45,11 @@ export class PocketExpensesModal extends Modal {
     const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
     metaRow.createSpan({
       cls: "finplans-modal-submeta",
-      text: `Spent ${formatMoney(totalSpent, this.currencySymbol)} of ${formatMoney(this.summary.pocket.amount, this.currencySymbol)}`
+      text: `Spent ${formatMoney(totalSpent, this.moneyFormat)} of ${formatMoney(this.summary.pocket.amount, this.moneyFormat)}`
     });
     metaRow.createSpan({
       cls: remaining < 0 ? "finplans-modal-badge is-negative" : "finplans-modal-badge",
-      text: `Remaining: ${formatMoney(remaining, this.currencySymbol)}`
+      text: `Remaining: ${formatMoney(remaining, this.moneyFormat)}`
     });
 
     if (this.expenses.length === 0) {
@@ -66,7 +67,7 @@ export class PocketExpensesModal extends Modal {
 
       info.createSpan({
         cls: "finplans-entry-amount",
-        text: formatMoney(item.amount, this.currencySymbol)
+        text: formatMoney(item.amount, this.moneyFormat)
       });
 
       const metaParts: string[] = [];
@@ -74,7 +75,7 @@ export class PocketExpensesModal extends Modal {
         metaParts.push(item.note);
       }
       if (item.createdAt) {
-        metaParts.push(formatLocalDateTime(item.createdAt));
+        metaParts.push(formatLocalDateTime(item.createdAt, this.timeFormat));
       }
       if (metaParts.length > 0) {
         info.createSpan({

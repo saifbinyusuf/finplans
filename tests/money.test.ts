@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   expandMoneyShorthand,
+  formatCompactMagnitude,
+  formatGroupedInteger,
   formatInputAmount,
   formatMoney,
   formatSouthAsianInteger,
+  formatStandardInteger,
   fromMinorUnits,
   parseMoneyInput,
   toMinorUnits
 } from "../src/logic/money";
+import type { MoneyFormatOptions } from "../src/types";
 
 describe("money minor-unit conversions", () => {
   it("converts floating point numbers cleanly without drift", () => {
@@ -80,26 +84,70 @@ describe("parseMoneyInput", () => {
   });
 });
 
-describe("South Asian currency formatting", () => {
-  it("groups digits using South Asian lakh/crore boundaries", () => {
-    expect(formatSouthAsianInteger("0")).toBe("0");
-    expect(formatSouthAsianInteger("999")).toBe("999");
-    expect(formatSouthAsianInteger("1000")).toBe("1,000");
-    expect(formatSouthAsianInteger("12500")).toBe("12,500");
+describe("currency formatting and display options", () => {
+  it("supports standard, south-asian, and ungrouped integer formatting", () => {
+    expect(formatStandardInteger("0")).toBe("0");
+    expect(formatStandardInteger("12500")).toBe("12,500");
+    expect(formatStandardInteger("100000")).toBe("100,000");
+    expect(formatStandardInteger("12345678")).toBe("12,345,678");
+
     expect(formatSouthAsianInteger("100000")).toBe("1,00,000");
     expect(formatSouthAsianInteger("1234567")).toBe("12,34,567");
     expect(formatSouthAsianInteger("12345678")).toBe("1,23,45,678");
+
+    expect(formatGroupedInteger("100000", "standard")).toBe("100,000");
+    expect(formatGroupedInteger("100000", "south-asian")).toBe("1,00,000");
+    expect(formatGroupedInteger("100000", "none")).toBe("100000");
   });
 
-  it("formats currency with prefix symbol, hiding .00 and showing fractional cents", () => {
+  it("formats currency with default standard grouping, prefix symbol, and auto decimals", () => {
     expect(formatMoney(0, "৳")).toBe("৳0");
     expect(formatMoney(1250000, "৳")).toBe("৳12,500");
-    expect(formatMoney(10000000, "৳")).toBe("৳1,00,000");
+    expect(formatMoney(10000000, "৳")).toBe("৳100,000");
     expect(formatMoney(45050, "৳")).toBe("৳450.50");
     expect(formatMoney(1005, "৳")).toBe("৳10.05");
     expect(formatMoney(-25000, "৳")).toBe("-৳250");
     expect(formatMoney(-125050, "৳")).toBe("-৳1,250.50");
     expect(formatMoney(125000, "$")).toBe("$1,250");
+  });
+
+  it("supports suffix symbol, decimal modes, and compact k/M formatting", () => {
+    const suffixSouthAsian: MoneyFormatOptions = {
+      currencySymbol: "৳",
+      currencyPosition: "suffix",
+      numberGrouping: "south-asian",
+      decimalDisplay: "always"
+    };
+    expect(formatMoney(10000000, suffixSouthAsian)).toBe("1,00,000.00 ৳");
+    expect(formatMoney(-25000, suffixSouthAsian)).toBe("-250.00 ৳");
+
+    const wholeOnly: MoneyFormatOptions = {
+      currencySymbol: "৳",
+      currencyPosition: "prefix",
+      numberGrouping: "none",
+      decimalDisplay: "none"
+    };
+    expect(formatMoney(45075, wholeOnly)).toBe("৳451");
+    expect(formatMoney(-20, wholeOnly)).toBe("৳0");
+
+    expect(formatCompactMagnitude(95000)).toBeNull();
+    expect(formatCompactMagnitude(500000)).toBe("5k");
+    expect(formatCompactMagnitude(550000)).toBe("5.5k");
+    expect(formatCompactMagnitude(125000)).toBe("1.25k");
+    expect(formatCompactMagnitude(99999999)).toBe("1M");
+    expect(formatCompactMagnitude(120000000)).toBe("1.2M");
+
+    const compactOpts: MoneyFormatOptions = {
+      currencySymbol: "৳",
+      currencyPosition: "prefix",
+      numberGrouping: "standard",
+      decimalDisplay: "auto",
+      compact: true
+    };
+    expect(formatMoney(95000, compactOpts)).toBe("৳950");
+    expect(formatMoney(500000, compactOpts)).toBe("৳5k");
+    expect(formatMoney(-1500000, compactOpts)).toBe("-৳15k");
+    expect(formatMoney(1250000, { ...compactOpts, currencyPosition: "suffix" })).toBe("12.5k ৳");
   });
 
   it("formats ungrouped input values", () => {

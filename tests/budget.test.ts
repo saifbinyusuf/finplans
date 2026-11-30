@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeMonthSummary,
   createInitialPlanFromRecurring,
+  formatLocalDateTime,
   formatMonthLabel,
   getCurrentMonthKey,
   isValidMonthKey,
@@ -22,6 +23,10 @@ describe("month key helpers", () => {
     expect(formatMonthLabel("2026-11")).toBe("November 2026");
     expect(formatMonthLabel("2026-01")).toBe("January 2026");
     expect(getCurrentMonthKey(new Date(2026, 10, 15))).toBe("2026-11");
+
+    const sampleIso = new Date(2026, 10, 14, 18, 5).toISOString();
+    expect(formatLocalDateTime(sampleIso, "12h")).toBe("Nov 14, 6:05 PM");
+    expect(formatLocalDateTime(sampleIso, "24h")).toBe("Nov 14, 18:05");
   });
 });
 

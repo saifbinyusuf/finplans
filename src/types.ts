@@ -1,14 +1,41 @@
 /** Integer minor units (1 major unit = 100 minor units). */
 export type MinorUnits = number;
 
+export type CurrencyPosition = "prefix" | "suffix";
+export type NumberGrouping = "standard" | "south-asian" | "none";
+export type DecimalDisplay = "auto" | "always" | "none";
+export type TimeFormat = "12h" | "24h";
+
+export interface MoneyFormatOptions {
+  currencySymbol: string;
+  currencyPosition: CurrencyPosition;
+  numberGrouping: NumberGrouping;
+  decimalDisplay: DecimalDisplay;
+  compact?: boolean;
+}
+
 export interface FinPlansSettings {
   rootFolder: string;
   currencySymbol: string;
+  currencyPosition: CurrencyPosition;
+  numberGrouping: NumberGrouping;
+  decimalDisplay: DecimalDisplay;
+  compactNumbers: boolean;
+  fadeEmptyPockets: boolean;
+  showProgressBars: boolean;
+  timeFormat: TimeFormat;
 }
 
 export const DEFAULT_SETTINGS: FinPlansSettings = {
   rootFolder: "FinPlans",
-  currencySymbol: "৳"
+  currencySymbol: "৳",
+  currencyPosition: "prefix",
+  numberGrouping: "standard",
+  decimalDisplay: "auto",
+  compactNumbers: false,
+  fadeEmptyPockets: true,
+  showProgressBars: true,
+  timeFormat: "12h"
 };
 
 export interface RecurringPocketTemplate {

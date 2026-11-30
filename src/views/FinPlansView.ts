@@ -16,7 +16,9 @@ import { PocketFormModal } from "../modals/PocketFormModal";
 import { attachMoneyShorthand } from "../modals/moneyInput";
 import type { VaultStore } from "../storage/vaultStore";
 import type {
+  FinPlansSettings,
   MinorUnits,
+  MoneyFormatOptions,
   MonthBudgetSummary,
   MonthlyPlan,
   Pocket,
@@ -159,7 +161,8 @@ export class FinPlansView extends ItemView {
     }
 
     const draft = this.setupDraft;
-    const sym = this.store.getCurrencySymbol();
+    const exactFormat = this.store.getMoneyFormatOptions(false);
+    const sym = exactFormat.currencySymbol;
 
     container.empty();
     const root = container.createDiv({ cls: "finplans-root" });
@@ -223,7 +226,7 @@ export class FinPlansView extends ItemView {
         cls: unallocated < 0
           ? "finplans-setup-preview-value is-negative"
           : "finplans-setup-preview-value",
-        text: formatMoney(unallocated, sym)
+        text: formatMoney(unallocated, exactFormat)
       });
     };
 
@@ -488,7 +491,10 @@ export class FinPlansView extends ItemView {
     summary: MonthBudgetSummary,
     isPastMonth: boolean
   ): void {
-    const sym = this.store.getCurrencySymbol();
+    const settings = this.store.getCurrentSettings();
+    const cardFormat = this.store.getMoneyFormatOptions(true);
+    const exactFormat = this.store.getMoneyFormatOptions(false);
+    const sym = exactFormat.currencySymbol;
     container.empty();
 
     const root = container.createDiv({ cls: "finplans-root" });
@@ -567,10 +573,10 @@ export class FinPlansView extends ItemView {
     setIcon(incomeIcon, "plus-circle");
     incomeCard.createDiv({
       cls: "finplans-summary-value",
-      text: formatMoney(summary.totalIncome, sym)
+      text: formatMoney(summary.totalIncome, cardFormat)
     });
     incomeCard.addEventListener("click", () => {
-      new IncomeActionModal(this.app, plan, sym, {
+      new IncomeActionModal(this.app, plan, exactFormat, settings.timeFormat, {
         onAddIncome: async (amount, note) => {
           const updated = await this.store.addExtraIncome(plan.month, amount, note);
           await this.render();
@@ -595,7 +601,7 @@ export class FinPlansView extends ItemView {
       cls: summary.unallocated < 0
         ? "finplans-summary-value is-negative"
         : "finplans-summary-value",
-      text: formatMoney(summary.unallocated, sym)
+      text: formatMoney(summary.unallocated, cardFormat)
     });
 
     const remainingCard = summaryGrid.createDiv({ cls: "finplans-summary-card" });
@@ -604,7 +610,7 @@ export class FinPlansView extends ItemView {
       cls: summary.totalRemaining < 0
         ? "finplans-summary-value is-negative"
         : "finplans-summary-value",
-      text: formatMoney(summary.totalRemaining, sym)
+      text: formatMoney(summary.totalRemaining, cardFormat)
     });
 
     // Expense pockets list
@@ -615,8 +621,19 @@ export class FinPlansView extends ItemView {
         text: "No pockets yet. Add your first expense pocket below."
       });
     } else {
-      for (const pocketSummary of orderPocketSummaries(summary.pockets)) {
-        this.renderPocketCard(pocketsContainer, plan.month, pocketSummary, sym, isPastMonth);
+      const orderedPockets = settings.fadeEmptyPockets
+        ? orderPocketSummaries(summary.pockets)
+        : summary.pockets;
+      for (const pocketSummary of orderedPockets) {
+        this.renderPocketCard(
+          pocketsContainer,
+          plan.month,
+          pocketSummary,
+          cardFormat,
+          exactFormat,
+          settings,
+          isPastMonth
+        );
       }
     }
 
@@ -644,22 +661,23 @@ export class FinPlansView extends ItemView {
     listEl: HTMLElement,
     month: string,
     summary: PocketSummary,
-    sym: string,
+    cardFormat: MoneyFormatOptions,
+    exactFormat: MoneyFormatOptions,
+    settings: FinPlansSettings,
     isPastMonth: boolean
   ): void {
+    const isDepleted = settings.fadeEmptyPockets && summary.remaining === 0;
     const card = listEl.createDiv({
-      cls: summary.remaining === 0
-        ? "finplans-pocket-card is-depleted"
-        : "finplans-pocket-card",
+      cls: isDepleted ? "finplans-pocket-card is-depleted" : "finplans-pocket-card",
       attr: {
         role: "button",
         tabindex: "0",
-        "aria-label": `${summary.pocket.name}, remaining ${formatMoney(summary.remaining, sym)}`
+        "aria-label": `${summary.pocket.name}, remaining ${formatMoney(summary.remaining, cardFormat)}`
       }
     });
 
     const openPrimaryModal = (): void => {
-      new PocketActionModal(this.app, summary, sym, {
+      new PocketActionModal(this.app, summary, exactFormat, {
         onAddExpense: async (amount, note) => {
           await this.store.addExpense(month, summary.pocket, amount, note);
           await this.render();
@@ -698,7 +716,7 @@ export class FinPlansView extends ItemView {
 
     menuBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
-      this.openPocketContextMenu(evt, month, summary, sym, isPastMonth);
+      this.openPocketContextMenu(evt, month, summary, exactFormat, settings, isPastMonth);
     });
     menuBtn.addEventListener("keydown", (evt) => {
       if (evt.key === "Enter" || evt.key === " ") {
@@ -711,39 +729,43 @@ export class FinPlansView extends ItemView {
       cls: summary.remaining < 0
         ? "finplans-pocket-remaining is-negative"
         : "finplans-pocket-remaining",
-      text: formatMoney(summary.remaining, sym)
+      text: formatMoney(summary.remaining, cardFormat)
     });
 
-    // Bottom row: Subtle spent / size label + native progress indicator
+    // Bottom row: Subtle spent / size label + optional native progress indicator
     const bottomRow = card.createDiv({ cls: "finplans-pocket-bottom" });
     bottomRow.createDiv({
       cls: "finplans-pocket-subtext",
-      text: `Spent ${formatMoney(summary.spent, sym)} of ${formatMoney(summary.pocket.amount, sym)}`
+      text: `Spent ${formatMoney(summary.spent, cardFormat)} of ${formatMoney(summary.pocket.amount, cardFormat)}`
     });
 
-    const pct = summary.pocket.amount > 0
-      ? Math.min(100, Math.round((summary.spent / summary.pocket.amount) * 100))
-      : summary.spent > 0
-        ? 100
-        : 0;
+    if (settings.showProgressBars) {
+      const pct = summary.pocket.amount > 0
+        ? Math.min(100, Math.round((summary.spent / summary.pocket.amount) * 100))
+        : summary.spent > 0
+          ? 100
+          : 0;
 
-    const isOverspent = summary.spent > summary.pocket.amount;
-    bottomRow.createEl("progress", {
-      cls: isOverspent ? "finplans-progress is-overspent" : "finplans-progress",
-      attr: {
-        max: "100",
-        value: String(Math.max(0, pct))
-      }
-    });
+      const isOverspent = summary.spent > summary.pocket.amount;
+      bottomRow.createEl("progress", {
+        cls: isOverspent ? "finplans-progress is-overspent" : "finplans-progress",
+        attr: {
+          max: "100",
+          value: String(Math.max(0, pct))
+        }
+      });
+    }
   }
 
   private openPocketContextMenu(
     evt: MouseEvent,
     month: string,
     summary: PocketSummary,
-    sym: string,
+    exactFormat: MoneyFormatOptions,
+    settings: FinPlansSettings,
     isPastMonth: boolean
   ): void {
+    const sym = exactFormat.currencySymbol;
     const menu = new Menu();
 
     menu.addItem((item) => {
@@ -768,10 +790,16 @@ export class FinPlansView extends ItemView {
         .setTitle("Manage expenses")
         .setIcon("list")
         .onClick(() => {
-          new PocketExpensesModal(this.app, summary, sym, async (filePath) => {
-            await this.store.deleteExpense(filePath);
-            await this.render();
-          }).open();
+          new PocketExpensesModal(
+            this.app,
+            summary,
+            exactFormat,
+            settings.timeFormat,
+            async (filePath) => {
+              await this.store.deleteExpense(filePath);
+              await this.render();
+            }
+          ).open();
         });
     });
 
@@ -834,7 +862,8 @@ export class FinPlansView extends ItemView {
       return;
     }
 
-    const sym = this.store.getCurrencySymbol();
+    const exactFormat = this.store.getMoneyFormatOptions(false);
+    const sym = exactFormat.currencySymbol;
     container.empty();
     const root = container.createDiv({ cls: "finplans-root" });
 
@@ -956,7 +985,7 @@ export class FinPlansView extends ItemView {
         info.createSpan({ cls: "finplans-pocket-name", text: template.name });
         info.createSpan({
           cls: "finplans-entry-meta",
-          text: formatMoney(template.amount, sym)
+          text: formatMoney(template.amount, exactFormat)
         });
 
         const delBtn = row.createEl("button", {
@@ -1020,7 +1049,7 @@ export class FinPlansView extends ItemView {
       }
     }
 
-    const sym = this.store.getCurrencySymbol();
+    const cardFormat = this.store.getMoneyFormatOptions(true);
     container.empty();
     const root = container.createDiv({ cls: "finplans-root" });
 
@@ -1065,7 +1094,7 @@ export class FinPlansView extends ItemView {
       });
       left.createDiv({
         cls: "finplans-entry-meta",
-        text: `Income ${formatMoney(summary.totalIncome, sym)} · Spent ${formatMoney(summary.totalSpent, sym)}`
+        text: `Income ${formatMoney(summary.totalIncome, cardFormat)} · Spent ${formatMoney(summary.totalSpent, cardFormat)}`
       });
 
       const right = card.createDiv({ cls: "finplans-history-right" });
@@ -1073,7 +1102,7 @@ export class FinPlansView extends ItemView {
         cls: summary.totalRemaining < 0
           ? "finplans-history-remaining is-negative"
           : "finplans-history-remaining",
-        text: formatMoney(summary.totalRemaining, sym)
+        text: formatMoney(summary.totalRemaining, cardFormat)
       });
 
       card.addEventListener("click", () => {

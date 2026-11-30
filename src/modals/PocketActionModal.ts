@@ -1,6 +1,6 @@
 import { type App, Modal, Notice } from "obsidian";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
-import type { MinorUnits, PocketSummary } from "../types";
+import type { MinorUnits, MoneyFormatOptions, PocketSummary } from "../types";
 import { attachMoneyShorthand } from "./moneyInput";
 
 type PocketActionTab = "expense" | "size";
@@ -22,7 +22,7 @@ export class PocketActionModal extends Modal {
   constructor(
     app: App,
     private readonly summary: PocketSummary,
-    private readonly currencySymbol: string,
+    private readonly moneyFormat: MoneyFormatOptions,
     private readonly callbacks: PocketActionCallbacks
   ) {
     super(app);
@@ -43,7 +43,7 @@ export class PocketActionModal extends Modal {
     contentEl.empty();
 
     const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
-    const remainingText = formatMoney(this.summary.remaining, this.currencySymbol);
+    const remainingText = formatMoney(this.summary.remaining, this.moneyFormat);
     const remainingLabel = metaRow.createSpan({
       cls: this.summary.remaining < 0
         ? "finplans-modal-badge is-negative"
@@ -54,7 +54,7 @@ export class PocketActionModal extends Modal {
 
     metaRow.createSpan({
       cls: "finplans-modal-submeta",
-      text: `Budget: ${formatMoney(this.summary.pocket.amount, this.currencySymbol)}`
+      text: `Budget: ${formatMoney(this.summary.pocket.amount, this.moneyFormat)}`
     });
 
     const segmented = contentEl.createDiv({ cls: "finplans-segmented" });
@@ -95,12 +95,13 @@ export class PocketActionModal extends Modal {
   }
 
   private renderAddExpenseForm(container: HTMLElement): void {
+    const sym = this.moneyFormat.currencySymbol;
     const form = container.createEl("form", { cls: "finplans-form" });
 
     const amountField = form.createDiv({ cls: "finplans-field" });
     amountField.createEl("label", {
       cls: "finplans-label",
-      text: `Amount (${this.currencySymbol})`,
+      text: `Amount (${sym})`,
       attr: { for: "finplans-expense-amount" }
     });
     const amountInput = amountField.createEl("input", {
@@ -112,7 +113,7 @@ export class PocketActionModal extends Modal {
         placeholder: "0"
       }
     });
-    attachMoneyShorthand(amountInput, this.currencySymbol);
+    attachMoneyShorthand(amountInput, sym);
 
     const noteField = form.createDiv({ cls: "finplans-field" });
     noteField.createEl("label", {
@@ -146,7 +147,7 @@ export class PocketActionModal extends Modal {
 
       const parsed = parseMoneyInput(amountInput.value, {
         allowZero: false,
-        currencySymbol: this.currencySymbol
+        currencySymbol: sym
       });
       if (parsed === null) {
         errorEl.setText("Enter a valid amount greater than 0.");
@@ -178,12 +179,13 @@ export class PocketActionModal extends Modal {
   }
 
   private renderChangeSizeForm(container: HTMLElement): void {
+    const sym = this.moneyFormat.currencySymbol;
     const form = container.createEl("form", { cls: "finplans-form" });
 
     const sizeField = form.createDiv({ cls: "finplans-field" });
     sizeField.createEl("label", {
       cls: "finplans-label",
-      text: `Pocket size (${this.currencySymbol})`,
+      text: `Pocket size (${sym})`,
       attr: { for: "finplans-pocket-size" }
     });
     const sizeInput = sizeField.createEl("input", {
@@ -201,7 +203,7 @@ export class PocketActionModal extends Modal {
     const updatePreview = (): void => {
       const parsed = parseMoneyInput(sizeInput.value, {
         allowZero: true,
-        currencySymbol: this.currencySymbol
+        currencySymbol: sym
       });
       if (parsed === null) {
         previewEl.setText("Enter 0 or a positive amount.");
@@ -209,11 +211,11 @@ export class PocketActionModal extends Modal {
       }
       const nextRemaining = parsed - this.summary.spent;
       previewEl.setText(
-        `New remaining after ${formatMoney(this.summary.spent, this.currencySymbol)} spent: ${formatMoney(nextRemaining, this.currencySymbol)}`
+        `New remaining after ${formatMoney(this.summary.spent, this.moneyFormat)} spent: ${formatMoney(nextRemaining, this.moneyFormat)}`
       );
     };
     updatePreview();
-    attachMoneyShorthand(sizeInput, this.currencySymbol, updatePreview);
+    attachMoneyShorthand(sizeInput, sym, updatePreview);
 
     const errorEl = form.createDiv({ cls: "finplans-form-error" });
 
@@ -232,7 +234,7 @@ export class PocketActionModal extends Modal {
 
       const parsed = parseMoneyInput(sizeInput.value, {
         allowZero: true,
-        currencySymbol: this.currencySymbol
+        currencySymbol: sym
       });
       if (parsed === null) {
         errorEl.setText("Enter a valid non-negative amount.");

@@ -80,7 +80,34 @@ export default class FinPlansPlugin extends Plugin {
         : DEFAULT_SETTINGS.rootFolder,
       currencySymbol: typeof record.currencySymbol === "string" && record.currencySymbol.trim()
         ? record.currencySymbol.trim()
-        : DEFAULT_SETTINGS.currencySymbol
+        : DEFAULT_SETTINGS.currencySymbol,
+      currencyPosition: record.currencyPosition === "prefix" || record.currencyPosition === "suffix"
+        ? record.currencyPosition
+        : DEFAULT_SETTINGS.currencyPosition,
+      numberGrouping:
+        record.numberGrouping === "standard" ||
+        record.numberGrouping === "south-asian" ||
+        record.numberGrouping === "none"
+          ? record.numberGrouping
+          : DEFAULT_SETTINGS.numberGrouping,
+      decimalDisplay:
+        record.decimalDisplay === "auto" ||
+        record.decimalDisplay === "always" ||
+        record.decimalDisplay === "none"
+          ? record.decimalDisplay
+          : DEFAULT_SETTINGS.decimalDisplay,
+      compactNumbers: typeof record.compactNumbers === "boolean"
+        ? record.compactNumbers
+        : DEFAULT_SETTINGS.compactNumbers,
+      fadeEmptyPockets: typeof record.fadeEmptyPockets === "boolean"
+        ? record.fadeEmptyPockets
+        : DEFAULT_SETTINGS.fadeEmptyPockets,
+      showProgressBars: typeof record.showProgressBars === "boolean"
+        ? record.showProgressBars
+        : DEFAULT_SETTINGS.showProgressBars,
+      timeFormat: record.timeFormat === "12h" || record.timeFormat === "24h"
+        ? record.timeFormat
+        : DEFAULT_SETTINGS.timeFormat
     };
   }
 

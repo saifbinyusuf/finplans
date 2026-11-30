@@ -22,7 +22,7 @@ describe("recurring.md codec", () => {
 
     const md = serializeRecurringMarkdown(config, "৳");
     expect(md).toContain("# Recurring budget templates");
-    expect(md).toContain("৳1,00,000");
+    expect(md).toContain("৳100,000");
 
     const parsed = parseRecurringMarkdown(md);
     expect(parsed).toEqual(config);

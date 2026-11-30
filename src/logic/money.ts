@@ -1,4 +1,4 @@
-import type { MinorUnits } from "../types";
+import type { MinorUnits, MoneyFormatOptions, NumberGrouping } from "../types";
 
 /** Converts a major-unit number (e.g. 450.5) to integer minor units (45050). */
 export function toMinorUnits(major: number): MinorUnits {
@@ -114,6 +114,24 @@ export function expandMoneyShorthand(
 }
 
 /**
+ * Formats a non-negative integer string using standard 3-digit grouping
+ * (e.g. 100000 -> "100,000", 12345678 -> "12,345,678").
+ */
+export function formatStandardInteger(absIntStr: string): string {
+  const digits = absIntStr.replace(/^0+(?=\d)/, "");
+  if (digits.length <= 3) {
+    return digits;
+  }
+
+  const groups: string[] = [];
+  for (let i = digits.length; i > 0; i -= 3) {
+    const start = Math.max(0, i - 3);
+    groups.unshift(digits.slice(start, i));
+  }
+  return groups.join(",");
+}
+
+/**
  * Formats a non-negative integer string using South Asian (Bangladeshi/Indian) grouping:
  * last 3 digits, then groups of 2 from right to left (e.g. 100000 -> "1,00,000").
  */
@@ -135,24 +153,94 @@ export function formatSouthAsianInteger(absIntStr: string): string {
   return `${pairs.join(",")},${lastThree}`;
 }
 
+/** Formats a non-negative integer string according to the chosen grouping style. */
+export function formatGroupedInteger(absIntStr: string, grouping: NumberGrouping): string {
+  if (grouping === "south-asian") {
+    return formatSouthAsianInteger(absIntStr);
+  }
+  if (grouping === "none") {
+    return absIntStr.replace(/^0+(?=\d)/, "");
+  }
+  return formatStandardInteger(absIntStr);
+}
+
 /**
- * Formats integer minor units with prefix currency symbol and South Asian grouping.
- * Hides `.00` for whole amounts and shows 2 decimal digits when fractional.
+ * Formats an absolute minor-unit magnitude >= 1,000 major units using `k` / `M`
+ * with up to 2 trimmed decimals (e.g. `5k`, `5.5k`, `1.25k`, `1.2M`).
+ * Returns `null` when under 1,000 major units so regular formatting applies.
  */
-export function formatMoney(minor: MinorUnits, currencySymbol: string): string {
+export function formatCompactMagnitude(absMinor: number): string | null {
+  if (absMinor < 100_000) {
+    return null;
+  }
+
+  let suffix = "k";
+  let hundredths = Math.round((absMinor * 100) / 100_000);
+
+  if (absMinor >= 100_000_000 || hundredths >= 100_000) {
+    suffix = "M";
+    hundredths = Math.round((absMinor * 100) / 100_000_000);
+  }
+
+  const whole = Math.floor(hundredths / 100);
+  const frac = hundredths % 100;
+
+  if (frac === 0) {
+    return `${whole}${suffix}`;
+  }
+  if (frac % 10 === 0) {
+    return `${whole}.${Math.floor(frac / 10)}${suffix}`;
+  }
+  return `${whole}.${String(frac).padStart(2, "0")}${suffix}`;
+}
+
+/**
+ * Formats integer minor units using the configured currency symbol, position,
+ * digit grouping, decimal display mode, and optional compact `k`/`M` mode.
+ */
+export function formatMoney(
+  minor: MinorUnits,
+  optionsOrSymbol: string | MoneyFormatOptions
+): string {
+  const options: MoneyFormatOptions = typeof optionsOrSymbol === "string"
+    ? {
+        currencySymbol: optionsOrSymbol || "৳",
+        currencyPosition: "prefix",
+        numberGrouping: "standard",
+        decimalDisplay: "auto",
+        compact: false
+      }
+    : optionsOrSymbol;
+
   const rounded = Math.round(minor);
-  const isNegative = rounded < 0;
+  let isNegative = rounded < 0;
   const absMinor = Math.abs(rounded);
 
-  const whole = Math.floor(absMinor / 100);
-  const cents = absMinor % 100;
+  let amountText: string | null = options.compact
+    ? formatCompactMagnitude(absMinor)
+    : null;
 
-  const groupedWhole = formatSouthAsianInteger(String(whole));
-  const amountText = cents === 0
-    ? groupedWhole
-    : `${groupedWhole}.${String(cents).padStart(2, "0")}`;
+  if (amountText === null) {
+    if (options.decimalDisplay === "none") {
+      const whole = Math.round(absMinor / 100);
+      if (whole === 0) {
+        isNegative = false;
+      }
+      amountText = formatGroupedInteger(String(whole), options.numberGrouping);
+    } else {
+      const whole = Math.floor(absMinor / 100);
+      const cents = absMinor % 100;
+      const groupedWhole = formatGroupedInteger(String(whole), options.numberGrouping);
+      amountText = options.decimalDisplay === "always" || cents !== 0
+        ? `${groupedWhole}.${String(cents).padStart(2, "0")}`
+        : groupedWhole;
+    }
+  }
 
-  const symbol = currencySymbol || "৳";
+  const symbol = options.currencySymbol || "৳";
+  if (options.currencyPosition === "suffix") {
+    return isNegative ? `-${amountText} ${symbol}` : `${amountText} ${symbol}`;
+  }
   return isNegative ? `-${symbol}${amountText}` : `${symbol}${amountText}`;
 }
 
