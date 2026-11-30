@@ -1,0 +1,10 @@
+{
+  "id": "finplans",
+  "name": "FinPlans",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Manage monthly income and expense pockets with recurring templates and plain Markdown storage.",
+  "author": "Saifullah Bin Yusuf",
+  "authorUrl": "",
+  "isDesktopOnly": false
+}

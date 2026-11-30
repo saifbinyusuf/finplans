@@ -1,0 +1,33 @@
+{
+  "name": "finplans",
+  "version": "0.1.0",
+  "description": "Manage monthly income and expense pockets with recurring templates and plain Markdown storage.",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "keywords": [
+    "obsidian",
+    "plugin",
+    "budget",
+    "finance"
+  ],
+  "author": "Saifullah Bin Yusuf",
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^9.30.0",
+    "@types/node": "^22.15.0",
+    "esbuild": "0.25.5",
+    "eslint": "^9.30.0",
+    "eslint-plugin-obsidianmd": "latest",
+    "globals": "^16.3.0",
+    "obsidian": "latest",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.35.0",
+    "vitest": "^3.2.4"
+  }
+}

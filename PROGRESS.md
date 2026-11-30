@@ -1,0 +1,54 @@
+# FinPlans — Development Progress
+
+**Status:** Phase 0 complete — moving to Phase 1
+**Current Target:** Implement pure domain logic, money math, budget calculations, and YAML/Markdown codec with Vitest tests
+
+## Verification Commands
+```bash
+npx tsc --noEmit
+npm run lint
+npm test
+npm run build
+```
+
+## Phase Checklist
+
+### Phase 0 — Repo Scaffold, Agent Rules & Tooling
+- [x] `manifest.json`, `versions.json`, `package.json`, `tsconfig.json`
+- [x] `esbuild.config.mjs`, `vitest.config.ts`, `.gitignore`, `styles.css`
+- [x] `AGENTS.md` & `PROGRESS.md`
+- [x] `npm install` & `eslint.config.mjs` configured for `eslint-plugin-obsidianmd`
+- [x] Phase 0 verification loop passed & committed
+
+### Phase 1 — Pure Domain Logic & Markdown Codec (Vitest)
+- [ ] `src/types.ts`
+- [ ] `src/logic/money.ts`
+- [ ] `src/logic/budget.ts`
+- [ ] `src/storage/markdown.ts`
+- [ ] `tests/money.test.ts`, `tests/budget.test.ts`, `tests/markdown.test.ts`
+- [ ] Phase 1 verification loop passed & committed
+
+### Phase 2 — Sync-Safe Vault Storage Layer
+- [ ] `src/storage/vaultStore.ts`
+- [ ] Phase 2 verification loop passed & committed
+
+### Phase 3 — Mobile-First UI, Modals, Settings & Styling
+- [ ] `src/modals/PocketActionModal.ts`
+- [ ] `src/modals/IncomeActionModal.ts`
+- [ ] `src/modals/PocketFormModal.ts`
+- [ ] `src/modals/PocketExpensesModal.ts`
+- [ ] `src/modals/ConfirmDeleteModal.ts`
+- [ ] `src/views/FinPlansView.ts`
+- [ ] `src/settings.ts`
+- [ ] `src/main.ts`
+- [ ] `styles.css`
+- [ ] Phase 3 verification loop passed & committed
+
+---
+
+## Verification & Session Log
+
+### 2026-11-30 — Phase 0 Complete
+- Scaffolded repository (`package.json`, `manifest.json`, `versions.json`, `tsconfig.json`, `esbuild.config.mjs`, `vitest.config.ts`, `eslint.config.mjs`, `AGENTS.md`, `PROGRESS.md`).
+- Configured `eslint-plugin-obsidianmd` (`0.6.0`) flat config with `"FinPlans"` allowlisted under `obsidianmd/ui/sentence-case`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (1/1 smoke test passed), `npm run build` (`main.js` built cleanly).
