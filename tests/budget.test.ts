@@ -5,7 +5,8 @@ import {
   formatMonthLabel,
   getCurrentMonthKey,
   isValidMonthKey,
-  mergeMissingRecurringPockets
+  mergeMissingRecurringPockets,
+  orderPocketSummaries
 } from "../src/logic/budget";
 import type { ExpenseEntry, MonthlyPlan, RecurringConfig } from "../src/types";
 
@@ -186,5 +187,50 @@ describe("mergeMissingRecurringPockets", () => {
     const merged = mergeMissingRecurringPockets(plan, recurring);
     expect(merged.addedCount).toBe(0);
     expect(merged.plan).toBe(plan);
+  });
+});
+
+describe("orderPocketSummaries", () => {
+  it("keeps active and overspent pockets first and moves zero-remaining pockets to the bottom", () => {
+    const plan: MonthlyPlan = {
+      month: "2026-11",
+      baseIncome: 5000000,
+      extraIncomes: [],
+      pockets: [
+        { id: "p_zero_1", name: "Rent", amount: 1500000, isRecurring: true },
+        { id: "p_pos_1", name: "Food", amount: 1000000, isRecurring: true },
+        { id: "p_zero_2", name: "Internet", amount: 0, isRecurring: false },
+        { id: "p_neg", name: "Transport", amount: 200000, isRecurring: false },
+        { id: "p_pos_2", name: "Fun", amount: 300000, isRecurring: false }
+      ]
+    };
+
+    const expenses: ExpenseEntry[] = [
+      {
+        filePath: "e1.md",
+        pocketId: "p_zero_1",
+        amount: 1500000,
+        note: "Paid",
+        createdAt: "2026-11-01T10:00:00Z"
+      },
+      {
+        filePath: "e2.md",
+        pocketId: "p_neg",
+        amount: 250000,
+        note: "Cab",
+        createdAt: "2026-11-02T10:00:00Z"
+      }
+    ];
+
+    const summary = computeMonthSummary(plan, expenses);
+    const ordered = orderPocketSummaries(summary.pockets);
+
+    expect(ordered.map((s) => s.pocket.id)).toEqual([
+      "p_pos_1",
+      "p_neg",
+      "p_pos_2",
+      "p_zero_1",
+      "p_zero_2"
+    ]);
   });
 });

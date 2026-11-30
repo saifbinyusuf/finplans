@@ -188,7 +188,16 @@
   background: var(--background-secondary);
   border: 1px solid var(--background-modifier-border);
   cursor: pointer;
-  transition: border-color 120ms ease;
+  transition: border-color 120ms ease, opacity 120ms ease;
+}
+
+.finplans-pocket-card.is-depleted {
+  opacity: 0.55;
+}
+
+.finplans-pocket-card.is-depleted:hover,
+.finplans-pocket-card.is-depleted:focus-visible {
+  opacity: 0.85;
 }
 
 .finplans-pocket-card:hover,

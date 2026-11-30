@@ -4,7 +4,8 @@ import {
   createInitialPlanFromRecurring,
   formatMonthLabel,
   generateShortId,
-  getCurrentMonthKey
+  getCurrentMonthKey,
+  orderPocketSummaries
 } from "../logic/budget";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import { ConfirmDeleteModal } from "../modals/ConfirmDeleteModal";
@@ -614,7 +615,7 @@ export class FinPlansView extends ItemView {
         text: "No pockets yet. Add your first expense pocket below."
       });
     } else {
-      for (const pocketSummary of summary.pockets) {
+      for (const pocketSummary of orderPocketSummaries(summary.pockets)) {
         this.renderPocketCard(pocketsContainer, plan.month, pocketSummary, sym, isPastMonth);
       }
     }
@@ -647,7 +648,9 @@ export class FinPlansView extends ItemView {
     isPastMonth: boolean
   ): void {
     const card = listEl.createDiv({
-      cls: "finplans-pocket-card",
+      cls: summary.remaining === 0
+        ? "finplans-pocket-card is-depleted"
+        : "finplans-pocket-card",
       attr: {
         role: "button",
         tabindex: "0",

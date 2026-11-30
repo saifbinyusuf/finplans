@@ -220,3 +220,22 @@ export function computeMonthSummary(
     pockets
   };
 }
+
+/**
+ * Partitions pockets stably so active pockets (remaining !== 0, including
+ * overspent pockets) come first and zero-remaining pockets sit at the bottom.
+ */
+export function orderPocketSummaries(pockets: PocketSummary[]): PocketSummary[] {
+  const active: PocketSummary[] = [];
+  const depleted: PocketSummary[] = [];
+
+  for (const item of pockets) {
+    if (item.remaining === 0) {
+      depleted.push(item);
+    } else {
+      active.push(item);
+    }
+  }
+
+  return [...active, ...depleted];
+}

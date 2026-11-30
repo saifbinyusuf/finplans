@@ -47,6 +47,7 @@ npm run build
 ### Post-v1 Enhancements
 - [x] Live `k`/`K` shorthand auto-conversion (`5k` -> `5000`) across all money inputs (`src/logic/money.ts`, `src/modals/moneyInput.ts`)
 - [x] Month 3-dots (`⋮`) menu with `"Refresh template"` to load newly added recurring pockets into any month (`src/logic/budget.ts`, `src/storage/vaultStore.ts`, `src/views/FinPlansView.ts`)
+- [x] Fade zero-remaining pockets (`.is-depleted`) and sort them to the bottom of the pocket list (`orderPocketSummaries` in `src/logic/budget.ts`, `src/views/FinPlansView.ts`, `styles.css`)
 
 ---
 
@@ -78,3 +79,8 @@ npm run build
 - Added `k`/`K` shorthand parsing and live auto-conversion (`5k` -> `5000`, `5.5k` -> `5500`) across all monetary inputs via `expandMoneyShorthand` and `attachMoneyShorthand`.
 - Added a month-level `⋮` menu (`Month options`) with `Refresh template` on Home, Start-of-month setup, and editable Past-month views to append missing recurring templates without altering existing pockets, income, or expenses.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (22/22 passed across 3 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-11-30 — Zero-Remaining Pocket Fading & Ordering
+- Added `orderPocketSummaries` in `src/logic/budget.ts` so active and overspent pockets (`remaining !== 0`) stay at the top and zero-remaining pockets (`remaining === 0`) sort cleanly to the bottom in stable order.
+- Added `.finplans-pocket-card.is-depleted` styling in `styles.css` (`opacity: 0.55`, `0.85` on hover/focus) and applied it in `src/views/FinPlansView.ts`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (23/23 passed across 3 test files), `npm run build` (`main.js` built cleanly).
