@@ -794,7 +794,10 @@ export class FinPlansView extends ItemView {
     }
 
     const topBar = root.createDiv({ cls: "finplans-topbar" });
-    topBar.createEl("h2", {
+    const monthHeading = topBar.createDiv({ cls: "finplans-month-heading" });
+    const titleIcon = monthHeading.createSpan({ cls: "finplans-month-title-icon" });
+    setIcon(titleIcon, "calendar");
+    monthHeading.createEl("h2", {
       cls: "finplans-month-title",
       text: formatMonthLabel(plan.month)
     });

@@ -98,6 +98,26 @@ body.is-mobile .finplans-root-form {
   flex: 1;
 }
 
+.finplans-month-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-month-title-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.finplans-month-title-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
 .finplans-month-title {
   margin: 0;
   min-width: 0;

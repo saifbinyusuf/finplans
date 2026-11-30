@@ -118,7 +118,7 @@ npm run build
 
 ### 2026-11-30 — `0.2.1` Mobile Text Overflow & Button Wrapping Fixes
 - Removed redundant calendar icon from the Month workspace top bar (`FinPlansView.ts`) since tapping `<Month Year> ▾` opens View months, freeing horizontal space for long month names.
-- Replaced the month title dropdown button with a clean `<h2>` heading, restored the `calendar` ("View months") icon on the current month's top bar, and lifted the mobile `.finplans-fab` to `96px` so it clears Obsidian's floating mobile bottom bar cleanly.
+- Replaced the month title dropdown button with a clean `<h2>` heading paired with a leading calendar icon (`.finplans-month-heading`), restored the `calendar` ("View months") icon on the current month's top bar, and lifted the mobile `.finplans-fab` to `96px` so it clears Obsidian's floating mobile bottom bar cleanly.
 - Updated Month cards in `renderMonthsListView` to the ultra-minimal 2-row layout (`Month + badge | Remaining` on top row, `Spent X of Y` below).
 - Fixed Obsidian's default `<button>` fixed height and `white-space: nowrap` rules across `styles.css` (`.finplans-month-title-btn`, `.finplans-summary-card`, `.finplans-history-card`, `.finplans-template-row`, `.finplans-segmented-btn`, `.finplans-quick-fill-btn`, `.finplans-chip-btn`, `.finplans-btn-*`) and added `min-width: 0` + `overflow-wrap: anywhere` / `break-word` across flex/grid children.
 - Bumped version to `0.2.1` across `manifest.json`, `package.json`, and `versions.json`.
