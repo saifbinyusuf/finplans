@@ -943,19 +943,28 @@ body.is-mobile .finplans-modal {
 
 @media (max-width: 520px) {
   .finplans-summary-grid {
-    grid-template-columns: 1fr;
+    gap: var(--size-4-1);
   }
 
   .finplans-summary-card {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--size-4-2);
-    min-height: 48px;
+    padding: var(--size-4-2);
+    min-height: 64px;
+  }
+
+  .finplans-summary-label {
+    font-size: var(--font-ui-smaller);
   }
 
   .finplans-summary-value {
-    text-align: right;
+    font-size: var(--font-ui-medium);
+  }
+
+  .finplans-summary-label .label-full {
+    display: none;
+  }
+
+  .finplans-summary-label .label-short {
+    display: inline;
   }
 
   .finplans-setup-row {
@@ -971,4 +980,123 @@ body.is-mobile .finplans-modal {
     flex: 1;
     width: auto;
   }
+}
+
+/* 0.2.5 polish */
+.finplans-summary-label .label-short {
+  display: none;
+}
+
+.is-hidden {
+  display: none;
+}
+
+.finplans-loading {
+  padding: var(--size-4-8) var(--size-4-4);
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.finplans-recurring-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.finplans-recurring-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.finplans-row-chevron {
+  display: inline-flex;
+  color: var(--text-faint);
+}
+
+.finplans-day-heading {
+  padding: var(--size-4-2) 0 var(--size-4-1);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+}
+
+.finplans-hint.is-negative {
+  color: var(--text-error);
+}
+
+/* Two-tap delete confirm */
+.finplans-container button.finplans-danger-icon.is-armed,
+.finplans-modal button.finplans-danger-icon.is-armed {
+  width: auto;
+  padding: 0 var(--size-4-3);
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
+  font-size: var(--font-ui-small);
+}
+
+/* Pocket card: long-press friendly + update pulse */
+.finplans-pocket-card {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@keyframes finplans-pulse {
+  0% {
+    box-shadow: 0 0 0 2px var(--interactive-accent);
+    border-color: var(--interactive-accent);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+.finplans-pocket-card.is-just-updated {
+  animation: finplans-pulse 600ms ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finplans-pocket-card.is-just-updated {
+    animation: none;
+  }
+}
+
+/* Setup: sticky footer outside the scroll area */
+.finplans-sticky-footer {
+  flex: 0 0 auto;
+  padding: var(--size-4-2) var(--size-4-4) calc(var(--size-4-2) + env(safe-area-inset-bottom, 0px));
+  background: var(--background-primary);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.finplans-sticky-footer-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.finplans-sticky-footer-row .finplans-setup-preview {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.finplans-sticky-footer-row .finplans-btn-primary {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 55%;
+}
+
+.finplans-sticky-footer.is-keyboard-open {
+  display: none;
+}
+
+body:not(.is-mobile) .finplans-container .finplans-root.finplans-root-setup {
+  padding-bottom: var(--size-4-4);
 }

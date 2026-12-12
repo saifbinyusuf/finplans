@@ -8,7 +8,7 @@ Core user workflow:
 2. **Summary Header (Home View):** Always show:
    - **Income** (`base_income + sum(extra_incomes)`; tappable: opens a segmented 2-option modal → *Add to income* or *Change income amount* with extra income breakdown and entry removal)
    - **Unallocated** (`Total Income - Sum of all pocket sizes`; negative values shown in error color)
-   - **Total remaining** (`Sum of all pocket remainders`, where `pocket remainder = pocket size - pocket spent`; excludes Unallocated; overspent pockets reduce Total remaining and show in error color)
+   - **Total remaining** (on phone widths the label may be shortened to "Remaining"; `Sum of all pocket remainders`, where `pocket remainder = pocket size - pocket spent`; excludes Unallocated; overspent pockets reduce Total remaining and show in error color)
 3. **Expense Pocket Interactions (Strict Separation):**
    - **Default tap on a pocket card:** Opens a clean segmented 2-option modal ONLY, defaulting to *Add expense* (auto-focused numeric input + optional short note, auto-timestamped) with a 1-tap switch to *Change pocket size*.
    - **3-dots (`⋮`) button on the pocket card:** Must call `event.stopPropagation()` so it never triggers the card tap, and opens a native Obsidian `Menu` with secondary actions: *Edit pocket name*, *Manage expenses* (view/delete individual expenses), *Toggle recurring template* (current month only), and *Delete pocket* (confirms first, showing linked expense count, then trashes linked expense files via `app.fileManager.trashFile()`).

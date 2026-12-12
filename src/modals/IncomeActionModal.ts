@@ -8,6 +8,7 @@ import type {
   MonthlyPlan,
   TimeFormat
 } from "../types";
+import { attachTwoTapConfirm } from "./confirmTap";
 import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
 
 type IncomeActionTab = "add" | "change";
@@ -26,6 +27,9 @@ export interface IncomeActionCallbacks {
 export class IncomeActionModal extends Modal {
   private activeTab: IncomeActionTab = "add";
   private isSubmitting = false;
+  private draftAmount = "";
+  private draftNote = "";
+  private draftBase: string | null = null;
 
   constructor(
     app: App,
@@ -133,7 +137,10 @@ export class IncomeActionModal extends Modal {
         placeholder: "0"
       }
     });
-    attachMoneyShorthand(amountInput, sym);
+    amountInput.value = this.draftAmount;
+    attachMoneyShorthand(amountInput, sym, () => {
+      this.draftAmount = amountInput.value;
+    });
 
     const noteField = form.createDiv({ cls: "finplans-field" });
     noteField.createEl("label", {
@@ -148,6 +155,10 @@ export class IncomeActionModal extends Modal {
         type: "text",
         placeholder: "Freelance, bonus, refund..."
       }
+    });
+    noteInput.value = this.draftNote;
+    noteInput.addEventListener("input", () => {
+      this.draftNote = noteInput.value;
     });
     attachKeyboardSafeFocus(noteInput, noteField);
 
@@ -218,8 +229,10 @@ export class IncomeActionModal extends Modal {
         placeholder: "0"
       }
     });
-    baseInput.value = formatInputAmount(this.plan.baseIncome);
-    attachMoneyShorthand(baseInput, sym);
+    baseInput.value = this.draftBase ?? formatInputAmount(this.plan.baseIncome);
+    attachMoneyShorthand(baseInput, sym, () => {
+      this.draftBase = baseInput.value;
+    });
 
     if (extraTotal > 0) {
       form.createDiv({
@@ -324,7 +337,7 @@ export class IncomeActionModal extends Modal {
     });
     setIcon(delBtn, "trash-2");
 
-    delBtn.addEventListener("click", () => {
+    attachTwoTapConfirm(delBtn, () => {
       if (this.isSubmitting) {
         return;
       }

@@ -23,6 +23,14 @@ export type PocketFormConfig =
       initialAmount?: MinorUnits;
       submitLabel?: string;
       onSubmit: (name: string, amount: MinorUnits) => Promise<void>;
+    }
+  | {
+      mode: "amount-only";
+      title: string;
+      amountLabel: string;
+      initialAmount?: MinorUnits;
+      submitLabel?: string;
+      onSubmit: (amount: MinorUnits) => Promise<void>;
     };
 
 /**
@@ -58,6 +66,9 @@ export class PocketFormModal extends Modal {
     const form = contentEl.createEl("form", { cls: "finplans-form" });
 
     const nameField = form.createDiv({ cls: "finplans-field" });
+    if (this.config.mode === "amount-only") {
+      nameField.addClass("is-hidden");
+    }
     nameField.createEl("label", {
       cls: "finplans-label",
       text: "Pocket name",
@@ -84,7 +95,9 @@ export class PocketFormModal extends Modal {
       const amountField = form.createDiv({ cls: "finplans-field" });
       amountField.createEl("label", {
         cls: "finplans-label",
-        text: this.config.mode === "recurring-pocket"
+        text: this.config.mode === "amount-only"
+          ? this.config.amountLabel
+          : this.config.mode === "recurring-pocket"
           ? `Default size (${this.currencySymbol})`
           : `Pocket size (${this.currencySymbol})`,
         attr: { for: "finplans-pocket-amount" }
@@ -100,7 +113,7 @@ export class PocketFormModal extends Modal {
       });
 
       if (
-        this.config.mode === "recurring-pocket" &&
+        (this.config.mode === "recurring-pocket" || this.config.mode === "amount-only") &&
         this.config.initialAmount !== undefined
       ) {
         amountInput.value = formatInputAmount(this.config.initialAmount);
@@ -156,7 +169,7 @@ export class PocketFormModal extends Modal {
       }
 
       const trimmedName = nameInput.value.trim();
-      if (!trimmedName) {
+      if (!trimmedName && this.config.mode !== "amount-only") {
         errorEl.setText("Enter a pocket name.");
         nameInput.focus();
         return;
@@ -184,6 +197,8 @@ export class PocketFormModal extends Modal {
         try {
           if (this.config.mode === "rename-pocket") {
             await this.config.onSubmit(trimmedName);
+          } else if (this.config.mode === "amount-only") {
+            await this.config.onSubmit(parsedAmount);
           } else if (this.config.mode === "add-month-pocket") {
             await this.config.onSubmit(
               trimmedName,
@@ -208,6 +223,10 @@ export class PocketFormModal extends Modal {
       nameInput.focus();
       if (this.config.mode === "rename-pocket") {
         nameInput.select();
+      } else if (this.config.mode === "amount-only") {
+        const el = this.contentEl.querySelector<HTMLInputElement>("#finplans-pocket-amount");
+        el?.focus();
+        el?.select();
       }
     }, 0);
   }

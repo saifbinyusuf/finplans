@@ -1,6 +1,7 @@
 import { type App, Modal, Notice, setIcon } from "obsidian";
-import { formatLocalDateTime } from "../logic/budget";
+import { formatLocalTime, groupByLocalDay } from "../logic/budget";
 import { formatMoney } from "../logic/money";
+import { attachTwoTapConfirm } from "./confirmTap";
 import type { ExpenseEntry, MoneyFormatOptions, PocketSummary, TimeFormat } from "../types";
 
 /**
@@ -62,60 +63,70 @@ export class PocketExpensesModal extends Modal {
     }
 
     const list = contentEl.createDiv({ cls: "finplans-entry-list" });
-    for (const item of this.expenses) {
-      const row = list.createDiv({ cls: "finplans-entry-row" });
-      const info = row.createDiv({ cls: "finplans-entry-info" });
+    for (const group of groupByLocalDay(this.expenses)) {
+      list.createDiv({ cls: "finplans-day-heading", text: group.heading });
+      for (const item of group.items) {
+        this.renderRow(list, item);
+      }
+    }
+  }
 
+  private renderRow(list: HTMLElement, item: ExpenseEntry): void {
+    const row = list.createDiv({ cls: "finplans-entry-row" });
+    const info = row.createDiv({ cls: "finplans-entry-info" });
+
+    info.createSpan({
+      cls: "finplans-entry-amount",
+      text: formatMoney(item.amount, this.moneyFormat)
+    });
+
+    const metaParts: string[] = [];
+    if (item.note) {
+      metaParts.push(item.note);
+    }
+    if (item.createdAt) {
+      const time = formatLocalTime(item.createdAt, this.timeFormat);
+      if (time) {
+        metaParts.push(time);
+      }
+    }
+    if (metaParts.length > 0) {
       info.createSpan({
-        cls: "finplans-entry-amount",
-        text: formatMoney(item.amount, this.moneyFormat)
-      });
-
-      const metaParts: string[] = [];
-      if (item.note) {
-        metaParts.push(item.note);
-      }
-      if (item.createdAt) {
-        metaParts.push(formatLocalDateTime(item.createdAt, this.timeFormat));
-      }
-      if (metaParts.length > 0) {
-        info.createSpan({
-          cls: "finplans-entry-meta",
-          text: metaParts.join(" · ")
-        });
-      }
-
-      const delBtn = row.createEl("button", {
-        cls: "finplans-icon-btn finplans-danger-icon",
-        attr: {
-          type: "button",
-          "aria-label": "Delete expense"
-        }
-      });
-      setIcon(delBtn, "trash-2");
-      delBtn.disabled = this.busyPath === item.filePath;
-
-      delBtn.addEventListener("click", () => {
-        if (this.busyPath !== null) {
-          return;
-        }
-        this.busyPath = item.filePath;
-        delBtn.disabled = true;
-
-        void (async () => {
-          try {
-            await this.onDeleteExpense(item.filePath);
-            this.expenses = this.expenses.filter((e) => e.filePath !== item.filePath);
-            this.busyPath = null;
-            this.renderList();
-          } catch (err) {
-            this.busyPath = null;
-            delBtn.disabled = false;
-            const message = err instanceof Error ? err.message : "Failed to delete expense.";
-            new Notice(message);
-          }
-        })();
+        cls: "finplans-entry-meta",
+        text: metaParts.join(" · ")
       });
     }
+
+    const delBtn = row.createEl("button", {
+      cls: "finplans-icon-btn finplans-danger-icon",
+      attr: {
+        type: "button",
+        "aria-label": "Delete expense"
+      }
+    });
+    setIcon(delBtn, "trash-2");
+    delBtn.disabled = this.busyPath === item.filePath;
+
+    attachTwoTapConfirm(delBtn, () => {
+      if (this.busyPath !== null) {
+        return;
+      }
+      this.busyPath = item.filePath;
+      delBtn.disabled = true;
+
+      void (async () => {
+        try {
+          await this.onDeleteExpense(item.filePath);
+          this.expenses = this.expenses.filter((e) => e.filePath !== item.filePath);
+          this.busyPath = null;
+          this.renderList();
+        } catch (err) {
+          this.busyPath = null;
+          delBtn.disabled = false;
+          const message = err instanceof Error ? err.message : "Failed to delete expense.";
+          new Notice(message);
+        }
+      })();
+    });
   }
 }

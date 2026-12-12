@@ -353,3 +353,59 @@ export function orderPocketSummaries(pockets: PocketSummary[]): PocketSummary[] 
 
   return [...active, ...depleted];
 }
+
+/** Formats only the local time portion of an ISO timestamp (e.g. `3:05 PM` or `15:05`). */
+export function formatLocalTime(iso: string, timeFormat: TimeFormat = "12h"): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const rawHours = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  if (timeFormat === "24h") {
+    return `${String(rawHours).padStart(2, "0")}:${minutes}`;
+  }
+  const period = rawHours >= 12 ? "PM" : "AM";
+  return `${rawHours % 12 || 12}:${minutes} ${period}`;
+}
+
+function localDayKey(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+/** Heading for a local day: "Today", "Yesterday", or "10 Dec" (adds the year when not current). */
+export function formatDayHeading(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "Unknown date";
+  }
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (localDayKey(date) === localDayKey(now)) {
+    return "Today";
+  }
+  if (localDayKey(date) === localDayKey(yesterday)) {
+    return "Yesterday";
+  }
+  const monthAbbr = MONTH_NAMES[date.getMonth()]?.slice(0, 3) ?? "";
+  const base = `${date.getDate()} ${monthAbbr}`;
+  return date.getFullYear() === now.getFullYear() ? base : `${base} ${date.getFullYear()}`;
+}
+
+/** Groups already-sorted entries by local day, preserving order. */
+export function groupByLocalDay<T extends { createdAt: string }>(
+  entries: T[],
+  now: Date = new Date()
+): Array<{ heading: string; items: T[] }> {
+  const groups: Array<{ key: string; heading: string; items: T[] }> = [];
+  for (const entry of entries) {
+    const date = new Date(entry.createdAt);
+    const key = Number.isNaN(date.getTime()) ? "unknown" : localDayKey(date);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) {
+      last.items.push(entry);
+    } else {
+      groups.push({ key, heading: formatDayHeading(entry.createdAt, now), items: [entry] });
+    }
+  }
+  return groups.map(({ heading, items }) => ({ heading, items }));
+}

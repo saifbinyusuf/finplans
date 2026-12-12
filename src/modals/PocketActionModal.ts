@@ -18,6 +18,9 @@ export interface PocketActionCallbacks {
 export class PocketActionModal extends Modal {
   private activeTab: PocketActionTab = "expense";
   private isSubmitting = false;
+  private draftAmount = "";
+  private draftNote = "";
+  private draftSize: string | null = null;
 
   constructor(
     app: App,
@@ -124,7 +127,30 @@ export class PocketActionModal extends Modal {
         placeholder: "0"
       }
     });
-    attachMoneyShorthand(amountInput, sym);
+    amountInput.value = this.draftAmount;
+
+    const afterHint = amountField.createDiv({ cls: "finplans-hint", attr: { "aria-live": "polite" } });
+    const updateAfterHint = (): void => {
+      this.draftAmount = amountInput.value;
+      const parsed = parseMoneyInput(amountInput.value, {
+        allowZero: false,
+        currencySymbol: sym
+      });
+      afterHint.removeClass("is-negative");
+      if (parsed === null) {
+        afterHint.setText("");
+        return;
+      }
+      const next = this.summary.remaining - parsed;
+      if (next < 0) {
+        afterHint.addClass("is-negative");
+        afterHint.setText(`Over budget by ${formatMoney(-next, this.moneyFormat)}`);
+      } else {
+        afterHint.setText(`Remaining after: ${formatMoney(next, this.moneyFormat)}`);
+      }
+    };
+    attachMoneyShorthand(amountInput, sym, updateAfterHint);
+    updateAfterHint();
 
     const noteField = form.createDiv({ cls: "finplans-field" });
     noteField.createEl("label", {
@@ -140,6 +166,10 @@ export class PocketActionModal extends Modal {
         placeholder: "Coffee, groceries, transport..."
       }
     });
+    noteInput.value = this.draftNote;
+    noteInput.addEventListener("input", () => {
+      this.draftNote = noteInput.value;
+    });
     attachKeyboardSafeFocus(noteInput, noteField);
 
     const errorEl = form.createDiv({ cls: "finplans-form-error" });
@@ -154,6 +184,7 @@ export class PocketActionModal extends Modal {
     if (quickFillBtn) {
       quickFillBtn.addEventListener("click", () => {
         amountInput.value = formatInputAmount(this.summary.remaining);
+        updateAfterHint();
         errorEl.setText("");
         submitBtn.focus();
       });
@@ -217,10 +248,11 @@ export class PocketActionModal extends Modal {
         placeholder: "0"
       }
     });
-    sizeInput.value = formatInputAmount(this.summary.pocket.amount);
+    sizeInput.value = this.draftSize ?? formatInputAmount(this.summary.pocket.amount);
 
     const previewEl = form.createDiv({ cls: "finplans-hint" });
     const updatePreview = (): void => {
+      this.draftSize = sizeInput.value;
       const parsed = parseMoneyInput(sizeInput.value, {
         allowZero: true,
         currencySymbol: sym

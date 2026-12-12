@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, type WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Menu, Notice, Platform, type WorkspaceLeaf, setIcon } from "obsidian";
 import {
   MONTH_NAMES,
   buildMonthKey,
@@ -66,6 +66,9 @@ export class FinPlansView extends ItemView {
   private route: ViewRoute = { kind: "home" };
   private setupDraft: SetupDraft | null = null;
   private renderGeneration = 0;
+  private lastRouteKey = "";
+  private savedScrollTop = 0;
+  private pendingHighlightPocketId: string | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -118,7 +121,19 @@ export class FinPlansView extends ItemView {
     await this.render();
   }
 
+  private routeKey(): string {
+    const r = this.route;
+    return r.kind === "month" ? `month:${r.month}` : r.kind;
+  }
+
   private createViewShell(container: HTMLElement, extraRootClass?: string): HTMLElement {
+    const key = this.routeKey();
+    const oldScroll = container.querySelector(".finplans-scroll");
+    this.savedScrollTop =
+      oldScroll !== null && oldScroll.instanceOf(HTMLElement) && key === this.lastRouteKey
+        ? oldScroll.scrollTop
+        : 0;
+    this.lastRouteKey = key;
     container.empty();
     const scroll = container.createDiv({ cls: "finplans-scroll" });
     const rootCls = extraRootClass ? `finplans-root ${extraRootClass}` : "finplans-root";
@@ -139,6 +154,17 @@ export class FinPlansView extends ItemView {
 
   private async render(): Promise<void> {
     const gen = ++this.renderGeneration;
+    await this.renderRoute(gen);
+    if (gen !== this.renderGeneration) {
+      return;
+    }
+    const scroll = this.contentEl.querySelector(".finplans-scroll");
+    if (scroll !== null && scroll.instanceOf(HTMLElement)) {
+      scroll.scrollTop = this.savedScrollTop;
+    }
+  }
+
+  private async renderRoute(gen: number): Promise<void> {
     const container = this.contentEl;
     container.addClass("finplans-container");
 
@@ -248,7 +274,7 @@ export class FinPlansView extends ItemView {
     const existingSet = new Set(existingMonths);
     const currentMonth = getCurrentMonthKey();
 
-    const root = this.createViewShell(container, "finplans-root-form");
+    const root = this.createViewShell(container, "finplans-root-form finplans-root-setup");
 
     // Top bar
     const topBar = root.createDiv({ cls: "finplans-topbar" });
@@ -292,6 +318,36 @@ export class FinPlansView extends ItemView {
     }
 
     const card = root.createDiv({ cls: "finplans-setup-card" });
+
+    // Sticky footer: unallocated preview + start button (outside the scroll area)
+    const footer = container.createDiv({ cls: "finplans-sticky-footer" });
+    const errorEl = footer.createDiv({ cls: "finplans-form-error" });
+    const footerRow = footer.createDiv({ cls: "finplans-sticky-footer-row" });
+    const previewBanner = footerRow.createDiv({ cls: "finplans-setup-preview" });
+    const startBtn = footerRow.createEl("button", {
+      cls: "mod-cta finplans-btn-primary",
+      text: "Start month",
+      attr: { type: "button" }
+    });
+
+    if (Platform.isMobile) {
+      let blurTimer: number | null = null;
+      container.addEventListener("focusin", (evt) => {
+        if (blurTimer !== null) {
+          window.clearTimeout(blurTimer);
+          blurTimer = null;
+        }
+        const t = evt.target;
+        if (t instanceof Node && t.instanceOf(HTMLInputElement) && card.contains(t)) {
+          footer.addClass("is-keyboard-open");
+        }
+      });
+      container.addEventListener("focusout", () => {
+        blurTimer = window.setTimeout(() => {
+          footer.removeClass("is-keyboard-open");
+        }, 150);
+      });
+    }
 
     // Month + Year picker
     const parsedDraftMonth = parseMonthKey(draft.month);
@@ -365,7 +421,6 @@ export class FinPlansView extends ItemView {
     incomeEl.value = draft.incomeInput;
 
     // Live unallocated preview
-    const previewBanner = card.createDiv({ cls: "finplans-setup-preview" });
     const updatePreview = (): void => {
       const incomeMinor = parseMoneyInput(draft.incomeInput, {
         allowZero: true,
@@ -382,7 +437,7 @@ export class FinPlansView extends ItemView {
       previewBanner.empty();
       previewBanner.createSpan({
         cls: "finplans-setup-preview-label",
-        text: "Unallocated preview"
+        text: "Unallocated"
       });
       previewBanner.createSpan({
         cls: unallocated < 0
@@ -443,7 +498,7 @@ export class FinPlansView extends ItemView {
         const info = row.createDiv({ cls: "finplans-setup-row-info" });
         info.createSpan({ cls: "finplans-setup-row-name", text: item.name });
         if (item.isRecurring) {
-          info.createSpan({ cls: "finplans-pill", text: "Recurring" });
+          this.renderRecurringIcon(info);
         }
 
         const controls = row.createDiv({ cls: "finplans-setup-row-controls" });
@@ -478,14 +533,6 @@ export class FinPlansView extends ItemView {
     }
 
     updatePreview();
-
-    const errorEl = card.createDiv({ cls: "finplans-form-error" });
-
-    const startBtn = card.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: "Start month",
-      attr: { type: "button" }
-    });
 
     const syncSelectedMonth = (): void => {
       const y = Number.parseInt(yearSelect.value, 10);
@@ -584,6 +631,14 @@ export class FinPlansView extends ItemView {
     });
   }
 
+  private renderRecurringIcon(parent: HTMLElement): void {
+    const icon = parent.createSpan({
+      cls: "finplans-recurring-icon",
+      attr: { "aria-label": "Recurring", role: "img" }
+    });
+    setIcon(icon, "repeat");
+  }
+
   private renderHeaderNavIcons(
     topBar: HTMLElement,
     onRefreshTemplate: () => void
@@ -647,21 +702,6 @@ export class FinPlansView extends ItemView {
     currentMonth: string
   ): void {
     const menu = new Menu();
-
-    menu.addItem((item) => {
-      item
-        .setTitle("Recurring templates")
-        .setIcon("repeat")
-        .onClick(() => {
-          this.route = {
-            kind: "recurring",
-            returnTo: plan.month === currentMonth
-              ? { kind: "home" }
-              : { kind: "month", month: plan.month }
-          };
-          void this.render();
-        });
-    });
 
     menu.addItem((item) => {
       item
@@ -805,19 +845,9 @@ export class FinPlansView extends ItemView {
       });
       const bannerActions = banner.createDiv({ cls: "finplans-past-banner-actions" });
 
-      const allMonthsBtn = bannerActions.createEl("button", {
-        cls: "finplans-chip-btn",
-        text: "All months",
-        attr: { type: "button" }
-      });
-      allMonthsBtn.addEventListener("click", () => {
-        this.route = { kind: "months-list" };
-        void this.render();
-      });
-
       const currentBtn = bannerActions.createEl("button", {
         cls: "finplans-chip-btn",
-        text: "Current month",
+        text: "Back to current month",
         attr: { type: "button" }
       });
       currentBtn.addEventListener("click", () => {
@@ -828,41 +858,40 @@ export class FinPlansView extends ItemView {
 
     const topBar = root.createDiv({ cls: "finplans-topbar" });
     const monthHeading = topBar.createDiv({ cls: "finplans-month-heading" });
-    const titleIcon = monthHeading.createSpan({ cls: "finplans-month-title-icon" });
-    setIcon(titleIcon, "calendar");
     monthHeading.createEl("h2", {
       cls: "finplans-month-title",
       text: formatMonthLabel(plan.month)
     });
 
+    const returnRoute: RecurringReturnRoute = plan.month === currentMonth
+      ? { kind: "home" }
+      : { kind: "month", month: plan.month };
     const navGroup = topBar.createDiv({ cls: "finplans-nav-icons" });
-    if (monthKind === "current") {
-      const recurringBtn = navGroup.createEl("button", {
-        cls: "finplans-icon-btn",
-        attr: {
-          type: "button",
-          "aria-label": "Recurring templates"
-        }
-      });
-      setIcon(recurringBtn, "repeat");
-      recurringBtn.addEventListener("click", () => {
-        this.route = { kind: "recurring" };
-        void this.render();
-      });
+    const recurringBtn = navGroup.createEl("button", {
+      cls: "finplans-icon-btn",
+      attr: {
+        type: "button",
+        "aria-label": "Recurring templates"
+      }
+    });
+    setIcon(recurringBtn, "repeat");
+    recurringBtn.addEventListener("click", () => {
+      this.route = { kind: "recurring", returnTo: returnRoute };
+      void this.render();
+    });
 
-      const monthsBtn = navGroup.createEl("button", {
-        cls: "finplans-icon-btn",
-        attr: {
-          type: "button",
-          "aria-label": "View months"
-        }
-      });
-      setIcon(monthsBtn, "calendar");
-      monthsBtn.addEventListener("click", () => {
-        this.route = { kind: "months-list" };
-        void this.render();
-      });
-    }
+    const monthsBtn = navGroup.createEl("button", {
+      cls: "finplans-icon-btn",
+      attr: {
+        type: "button",
+        "aria-label": "View months"
+      }
+    });
+    setIcon(monthsBtn, "calendar");
+    monthsBtn.addEventListener("click", () => {
+      this.route = { kind: "months-list" };
+      void this.render();
+    });
 
     const moreBtn = navGroup.createEl("button", {
       cls: "finplans-icon-btn",
@@ -924,7 +953,9 @@ export class FinPlansView extends ItemView {
     });
 
     const remainingCard = summaryGrid.createDiv({ cls: "finplans-summary-card" });
-    remainingCard.createDiv({ cls: "finplans-summary-label", text: "Total remaining" });
+    const remainingLabel = remainingCard.createDiv({ cls: "finplans-summary-label" });
+    remainingLabel.createSpan({ cls: "label-full", text: "Total remaining" });
+    remainingLabel.createSpan({ cls: "label-short", text: "Remaining" });
     remainingCard.createDiv({
       cls: summary.totalRemaining < 0
         ? "finplans-summary-value is-negative"
@@ -980,8 +1011,16 @@ export class FinPlansView extends ItemView {
     isPastMonth: boolean
   ): void {
     const isDepleted = settings.fadeEmptyPockets && summary.remaining === 0;
+    const classes = ["finplans-pocket-card"];
+    if (isDepleted) {
+      classes.push("is-depleted");
+    }
+    if (this.pendingHighlightPocketId === summary.pocket.id) {
+      classes.push("is-just-updated");
+      this.pendingHighlightPocketId = null;
+    }
     const card = listEl.createDiv({
-      cls: isDepleted ? "finplans-pocket-card is-depleted" : "finplans-pocket-card",
+      cls: classes.join(" "),
       attr: {
         role: "button",
         tabindex: "0",
@@ -993,16 +1032,80 @@ export class FinPlansView extends ItemView {
       new PocketActionModal(this.app, summary, exactFormat, {
         onAddExpense: async (amount, note) => {
           await this.store.addExpense(month, summary.pocket, amount, note);
+          this.pendingHighlightPocketId = summary.pocket.id;
           await this.render();
         },
         onChangeSize: async (newAmount) => {
           await this.store.updatePocketSize(month, summary.pocket.id, newAmount);
+          this.pendingHighlightPocketId = summary.pocket.id;
           await this.render();
         }
       }).open();
     };
 
-    card.addEventListener("click", openPrimaryModal);
+    let longPressTimer: number | null = null;
+    let longPressFired = false;
+    let lastMenuAt = 0;
+    let startX = 0;
+    let startY = 0;
+
+    const openMenuAt = (x: number, y: number): void => {
+      lastMenuAt = Date.now();
+      this.openPocketContextMenu({ x, y }, month, summary, exactFormat, settings, isPastMonth);
+    };
+    const cancelLongPress = (): void => {
+      if (longPressTimer !== null) {
+        window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
+
+    card.addEventListener("pointerdown", (evt) => {
+      const target = evt.target;
+      const onMenuBtn =
+        target instanceof Node &&
+        target.instanceOf(Element) &&
+        target.closest(".finplans-pocket-menu-btn") !== null;
+      if (evt.pointerType === "mouse" || onMenuBtn) {
+        return;
+      }
+      longPressFired = false;
+      startX = evt.clientX;
+      startY = evt.clientY;
+      cancelLongPress();
+      longPressTimer = window.setTimeout(() => {
+        longPressTimer = null;
+        longPressFired = true;
+        openMenuAt(startX, startY);
+      }, 500);
+    });
+    card.addEventListener("pointermove", (evt) => {
+      if (
+        longPressTimer !== null &&
+        Math.hypot(evt.clientX - startX, evt.clientY - startY) > 10
+      ) {
+        cancelLongPress();
+      }
+    });
+    card.addEventListener("pointerup", cancelLongPress);
+    card.addEventListener("pointercancel", cancelLongPress);
+    card.addEventListener("pointerleave", cancelLongPress);
+    card.addEventListener("contextmenu", (evt) => {
+      evt.preventDefault();
+      if (Date.now() - lastMenuAt < 800) {
+        return;
+      }
+      cancelLongPress();
+      openMenuAt(evt.clientX, evt.clientY);
+    });
+
+    card.addEventListener("click", () => {
+      if (longPressFired) {
+        longPressFired = false;
+        return;
+      }
+      openPrimaryModal();
+    });
     card.addEventListener("keydown", (evt) => {
       if (evt.key === "Enter" || evt.key === " ") {
         evt.preventDefault();
@@ -1015,7 +1118,7 @@ export class FinPlansView extends ItemView {
     const nameWrap = topRow.createDiv({ cls: "finplans-pocket-name-wrap" });
     nameWrap.createSpan({ cls: "finplans-pocket-name", text: summary.pocket.name });
     if (summary.pocket.isRecurring) {
-      nameWrap.createSpan({ cls: "finplans-pill", text: "Recurring" });
+      this.renderRecurringIcon(nameWrap);
     }
 
     const menuBtn = topRow.createEl("button", {
@@ -1029,7 +1132,16 @@ export class FinPlansView extends ItemView {
 
     menuBtn.addEventListener("click", (evt) => {
       evt.stopPropagation();
-      this.openPocketContextMenu(evt, month, summary, exactFormat, settings, isPastMonth);
+      const rect = menuBtn.getBoundingClientRect();
+      lastMenuAt = Date.now();
+      this.openPocketContextMenu(
+        { x: rect.left, y: rect.bottom },
+        month,
+        summary,
+        exactFormat,
+        settings,
+        isPastMonth
+      );
     });
     menuBtn.addEventListener("keydown", (evt) => {
       if (evt.key === "Enter" || evt.key === " ") {
@@ -1071,7 +1183,7 @@ export class FinPlansView extends ItemView {
   }
 
   private openPocketContextMenu(
-    evt: MouseEvent,
+    anchor: { x: number; y: number },
     month: string,
     summary: PocketSummary,
     exactFormat: MoneyFormatOptions,
@@ -1166,7 +1278,7 @@ export class FinPlansView extends ItemView {
         });
     });
 
-    menu.showAtMouseEvent(evt);
+    menu.showAtPosition(anchor);
   }
 
   private async renderRecurringView(
@@ -1211,57 +1323,41 @@ export class FinPlansView extends ItemView {
       text: "Changes apply to future months only."
     });
 
-    // Default monthly income card
-    const incomeCard = root.createDiv({ cls: "finplans-setup-card" });
-    const incomeForm = incomeCard.createEl("form", { cls: "finplans-inline-form" });
-    const incomeField = incomeForm.createDiv({ cls: "finplans-field finplans-field-grow" });
-    incomeField.createEl("label", {
-      cls: "finplans-label",
-      text: `Default monthly income (${sym})`,
-      attr: { for: "finplans-recurring-income" }
+    // Default monthly income row (tap to edit, same pattern as templates)
+    const defaultList = root.createDiv({ cls: "finplans-pocket-list" });
+    const incomeRow = defaultList.createDiv({
+      cls: "finplans-template-row",
+      attr: { role: "button", tabindex: "0" }
     });
-    const incomeInput = incomeField.createEl("input", {
-      cls: "finplans-input",
-      attr: {
-        id: "finplans-recurring-income",
-        type: "text",
-        inputmode: "decimal",
-        placeholder: "0"
-      }
-    });
-    incomeInput.value = recurring.defaultIncome > 0
-      ? formatInputAmount(recurring.defaultIncome)
-      : "";
-    attachMoneyShorthand(incomeInput, sym);
-
-    const saveIncomeBtn = incomeForm.createEl("button", {
-      cls: "mod-cta finplans-btn-compact",
-      text: "Save",
-      attr: { type: "submit" }
-    });
-    incomeForm.addEventListener("submit", (evt) => {
-      evt.preventDefault();
-      const parsed = parseMoneyInput(incomeInput.value || "0", {
-        allowZero: true,
-        currencySymbol: sym
-      });
-      if (parsed === null) {
-        new Notice("Enter a valid non-negative income.");
-        incomeInput.focus();
-        return;
-      }
-      saveIncomeBtn.disabled = true;
-      void (async () => {
-        try {
-          await this.store.updateDefaultIncome(parsed);
+    const openIncomeEdit = (): void => {
+      new PocketFormModal(this.app, sym, {
+        mode: "amount-only",
+        title: "Default monthly income",
+        amountLabel: `Default monthly income (${sym})`,
+        initialAmount: recurring.defaultIncome,
+        submitLabel: "Save income",
+        onSubmit: async (amount) => {
+          await this.store.updateDefaultIncome(amount);
           new Notice("Default monthly income saved.");
           await this.render();
-        } catch (err) {
-          saveIncomeBtn.disabled = false;
-          new Notice(err instanceof Error ? err.message : "Failed to save default income.");
         }
-      })();
+      }).open();
+    };
+    incomeRow.addEventListener("click", openIncomeEdit);
+    incomeRow.addEventListener("keydown", (evt) => {
+      if (evt.key === "Enter" || evt.key === " ") {
+        evt.preventDefault();
+        openIncomeEdit();
+      }
     });
+    const incomeInfo = incomeRow.createDiv({ cls: "finplans-entry-info" });
+    incomeInfo.createSpan({ cls: "finplans-pocket-name", text: "Default monthly income" });
+    incomeInfo.createSpan({
+      cls: "finplans-entry-meta",
+      text: formatMoney(recurring.defaultIncome, exactFormat)
+    });
+    const incomeChevron = incomeRow.createSpan({ cls: "finplans-row-chevron" });
+    setIcon(incomeChevron, "pencil");
 
     // Recurring templates list
     const list = root.createDiv({ cls: "finplans-pocket-list" });
@@ -1351,16 +1447,27 @@ export class FinPlansView extends ItemView {
   ): Promise<void> {
     const allMonths = this.store.listAvailableMonths();
 
-    const summaries: MonthBudgetSummary[] = [];
-    for (const month of allMonths) {
-      const { plan, expenses } = await this.store.loadMonthData(month);
-      if (gen !== this.renderGeneration) {
-        return;
+    const loadingTimer = window.setTimeout(() => {
+      if (gen === this.renderGeneration) {
+        container.empty();
+        container.createDiv({ cls: "finplans-loading", text: "Loading…" });
       }
-      if (plan) {
-        summaries.push(computeMonthSummary(plan, expenses));
-      }
+    }, 150);
+    let loaded: Array<MonthBudgetSummary | null>;
+    try {
+      loaded = await Promise.all(
+        allMonths.map(async (month) => {
+          const { plan, expenses } = await this.store.loadMonthData(month);
+          return plan ? computeMonthSummary(plan, expenses) : null;
+        })
+      );
+    } finally {
+      window.clearTimeout(loadingTimer);
     }
+    if (gen !== this.renderGeneration) {
+      return;
+    }
+    const summaries = loaded.filter((x): x is MonthBudgetSummary => x !== null);
 
     const cardFormat = this.store.getMoneyFormatOptions(true);
     const root = this.createViewShell(container);

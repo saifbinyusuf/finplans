@@ -54,6 +54,7 @@ npm run build
 - [x] `0.2.0` release: selectable/editable months (`ChangeMonthModal`, `renameMonth`, `deleteMonth`), duplicate-month guard, unified **View months** screen (`Upcoming`/`Current`/`Past`), mobile keyboard-safe modal/input positioning, floating `+` action bubbles (FAB), `Use remaining` quick-fill pill, and Enter flow (`PocketFormModal`)
 - [x] `0.2.1` release: fixed mobile text overflow, Obsidian default `<button>` fixed-height/`nowrap` overrides, removed redundant calendar icon from Month top bar, and switched Month cards to ultra-minimal 2-row layout
 - [x] `0.2.4` release: removed CSS `:has()` selectors for Obsidian CSS lint compliance, synced recurring status across non-past months when templates are deleted/toggled, and added `"Recurring templates"` to every month's `⋮` menu
+- [x] `0.2.5` release (UI/UX polish, no new features): scroll-preserving re-render, accent pulse on updated pocket card, live "Remaining after / Over budget by" hint in Add expense, two-tap inline delete confirm, unified month header (🔁 📅 ⋮, single "Back to current month" chip), long-press/right-click pocket menu, parallel Months loading with delayed "Loading…", tappable default-income row (amount-only `PocketFormModal` mode), sticky setup footer (Unallocated + Start, hidden while mobile keyboard is open), muted recurring icon instead of pill, 3-across phone summary with short "Remaining" label, date-grouped Manage expenses, and modal drafts kept across tab switches
 
 ---
 
