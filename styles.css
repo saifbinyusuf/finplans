@@ -264,6 +264,10 @@ body.is-mobile .finplans-root-form {
   overflow-wrap: break-word;
 }
 
+.finplans-summary-label .label-short {
+  display: none;
+}
+
 .finplans-summary-edit-icon {
   display: inline-flex;
   flex-shrink: 0;
@@ -419,6 +423,29 @@ body.is-mobile .finplans-root-form {
 
 .is-negative {
   color: var(--text-error);
+}
+
+.is-positive {
+  color: var(--color-green, var(--interactive-accent));
+}
+
+.finplans-progress.is-complete::-webkit-progress-value {
+  background-color: var(--color-green, var(--interactive-accent));
+}
+
+.finplans-progress.is-complete::-moz-progress-bar {
+  background-color: var(--color-green, var(--interactive-accent));
+}
+
+.finplans-summary-cue-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-faint);
+}
+
+.finplans-summary-cue-icon svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* Footer & buttons */
@@ -744,6 +771,10 @@ body.is-mobile .finplans-modal {
   border: 1px solid var(--background-modifier-border);
 }
 
+.finplans-segmented-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .finplans-segmented-btn {
   min-height: 44px;
   height: auto;
@@ -983,10 +1014,6 @@ body.is-mobile .finplans-modal {
 }
 
 /* 0.2.5 polish */
-.finplans-summary-label .label-short {
-  display: none;
-}
-
 .is-hidden {
   display: none;
 }
@@ -1099,4 +1126,159 @@ body.is-mobile .finplans-modal {
 
 body:not(.is-mobile) .finplans-container .finplans-root.finplans-root-setup {
   padding-bottom: var(--size-4-4);
+}
+
+/* Funds & See expenses views */
+.finplans-funds-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--size-4-3) var(--size-4-4);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.finplans-funds-summary-value {
+  font-size: calc(var(--font-ui-large) * 1.2);
+  font-weight: 700;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.finplans-expenses-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+.finplans-expenses-summary-total {
+  font-size: var(--font-ui-medium);
+  font-weight: 700;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+}
+
+.finplans-expenses-summary-count {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.finplans-filter-chips {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.finplans-filter-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.finplans-container button.finplans-filter-chip {
+  min-height: 36px;
+  height: auto;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 6px var(--size-4-3);
+  border-radius: 999px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.finplans-container button.finplans-filter-chip:hover,
+.finplans-container button.finplans-filter-chip:focus-visible {
+  border-color: var(--interactive-accent);
+  color: var(--text-normal);
+}
+
+.finplans-container button.finplans-filter-chip.is-active {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.finplans-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+}
+
+.finplans-entry-top {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  flex-wrap: wrap;
+}
+
+.finplans-pill-category {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.finplans-category-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.finplans-modal button.finplans-category-pill {
+  min-height: 36px;
+  height: auto;
+  white-space: nowrap;
+  line-height: 1.25;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.finplans-modal button.finplans-category-pill:hover,
+.finplans-modal button.finplans-category-pill:focus-visible {
+  border-color: var(--interactive-accent);
+  color: var(--text-normal);
+}
+
+.finplans-modal button.finplans-category-pill.is-active {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.finplans-empty-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-3);
+}
+
+@media (max-width: 420px) {
+  .finplans-nav-icons {
+    gap: 2px;
+  }
+
+  .finplans-container button.finplans-icon-btn {
+    min-width: 40px;
+    width: 40px;
+  }
 }

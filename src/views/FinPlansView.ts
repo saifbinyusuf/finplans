@@ -1,29 +1,42 @@
 import { ItemView, Menu, Notice, Platform, type WorkspaceLeaf, setIcon } from "obsidian";
+import { ICON_FUNDS_CHEST } from "../icons";
 import {
   MONTH_NAMES,
   buildMonthKey,
   classifyMonth,
   computeMonthSummary,
   createInitialPlanFromRecurring,
+  formatLocalTime,
   formatMonthLabel,
   generateShortId,
+  getAllMonthExpensesSorted,
   getCurrentMonthKey,
   getDefaultNewMonthKey,
+  getExpenseCategoryLabel,
+  groupByLocalDay,
   orderPocketSummaries,
   parseMonthKey,
   syncPlanRecurringFlags
 } from "../logic/budget";
+import { canDeleteFund, computeFundsSummary } from "../logic/funds";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import { ChangeMonthModal } from "../modals/ChangeMonthModal";
 import { ConfirmDeleteModal } from "../modals/ConfirmDeleteModal";
-import { IncomeActionModal } from "../modals/IncomeActionModal";
+import { FundActionModal } from "../modals/FundActionModal";
+import { FundFormModal } from "../modals/FundFormModal";
+import { FundHistoryModal } from "../modals/FundHistoryModal";
+import { IncomeActionModal, type IncomeActionTab, type IncomeModalSnapshot } from "../modals/IncomeActionModal";
 import { PocketActionModal } from "../modals/PocketActionModal";
 import { PocketExpensesModal } from "../modals/PocketExpensesModal";
 import { PocketFormModal } from "../modals/PocketFormModal";
+import { attachTwoTapConfirm } from "../modals/confirmTap";
 import { attachMoneyShorthand } from "../modals/moneyInput";
 import type { VaultStore } from "../storage/vaultStore";
 import type {
   FinPlansSettings,
+  Fund,
+  FundSummary,
+  FundsConfig,
   MinorUnits,
   MoneyFormatOptions,
   MonthBudgetSummary,
@@ -34,12 +47,14 @@ import type {
 
 export const VIEW_TYPE_FINPLANS = "finplans-view";
 
-type RecurringReturnRoute = { kind: "home" } | { kind: "month"; month: string };
+type ReturnRoute = { kind: "home" } | { kind: "month"; month: string };
 
 type ViewRoute =
   | { kind: "home" }
   | { kind: "setup"; initialMonth?: string; fromMonths?: boolean }
-  | { kind: "recurring"; returnTo?: RecurringReturnRoute }
+  | { kind: "recurring"; returnTo?: ReturnRoute }
+  | { kind: "funds"; returnTo?: ReturnRoute }
+  | { kind: "expenses"; month: string; returnTo: ReturnRoute }
   | { kind: "months-list" }
   | { kind: "month"; month: string };
 
@@ -69,6 +84,8 @@ export class FinPlansView extends ItemView {
   private lastRouteKey = "";
   private savedScrollTop = 0;
   private pendingHighlightPocketId: string | null = null;
+  private pendingHighlightFundId: string | null = null;
+  private selectedExpensesPocketId: string | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -123,7 +140,13 @@ export class FinPlansView extends ItemView {
 
   private routeKey(): string {
     const r = this.route;
-    return r.kind === "month" ? `month:${r.month}` : r.kind;
+    if (r.kind === "month") {
+      return `month:${r.month}`;
+    }
+    if (r.kind === "expenses") {
+      return `expenses:${r.month}`;
+    }
+    return r.kind;
   }
 
   private createViewShell(container: HTMLElement, extraRootClass?: string): HTMLElement {
@@ -171,9 +194,10 @@ export class FinPlansView extends ItemView {
     const currentMonth = getCurrentMonthKey();
 
     if (this.route.kind === "home") {
-      const [{ plan, expenses }, recurring] = await Promise.all([
+      const [{ plan, expenses }, recurring, fundsData] = await Promise.all([
         this.store.loadMonthData(currentMonth),
-        this.store.loadRecurring()
+        this.store.loadRecurring(),
+        this.store.loadFundsData()
       ]);
       if (gen !== this.renderGeneration) {
         return;
@@ -186,8 +210,16 @@ export class FinPlansView extends ItemView {
 
       this.setupDraft = null;
       const effectivePlan = syncPlanRecurringFlags(plan, recurring).plan;
-      const summary = computeMonthSummary(effectivePlan, expenses);
-      this.renderMonthWorkspace(container, effectivePlan, summary, currentMonth);
+      const summary = computeMonthSummary(effectivePlan, expenses, fundsData.transactions);
+      const fundsOverview = computeFundsSummary(fundsData.config, fundsData.transactions);
+      this.renderMonthWorkspace(
+        container,
+        effectivePlan,
+        summary,
+        currentMonth,
+        fundsData.config,
+        fundsOverview.funds
+      );
       return;
     }
 
@@ -209,6 +241,16 @@ export class FinPlansView extends ItemView {
       return;
     }
 
+    if (this.route.kind === "funds") {
+      await this.renderFundsView(container, gen, this.route.returnTo);
+      return;
+    }
+
+    if (this.route.kind === "expenses") {
+      await this.renderExpensesView(container, this.route.month, this.route.returnTo, gen);
+      return;
+    }
+
     if (this.route.kind === "months-list") {
       await this.renderMonthsListView(container, currentMonth, gen);
       return;
@@ -217,9 +259,10 @@ export class FinPlansView extends ItemView {
     if (this.route.kind === "month") {
       const targetMonth = this.route.month;
       const isPast = classifyMonth(targetMonth, currentMonth) === "past";
-      const [{ plan, expenses }, recurring] = await Promise.all([
+      const [{ plan, expenses }, recurring, fundsData] = await Promise.all([
         this.store.loadMonthData(targetMonth),
-        isPast ? Promise.resolve(null) : this.store.loadRecurring()
+        isPast ? Promise.resolve(null) : this.store.loadRecurring(),
+        this.store.loadFundsData()
       ]);
       if (gen !== this.renderGeneration) {
         return;
@@ -230,8 +273,16 @@ export class FinPlansView extends ItemView {
         return;
       }
       const effectivePlan = recurring ? syncPlanRecurringFlags(plan, recurring).plan : plan;
-      const summary = computeMonthSummary(effectivePlan, expenses);
-      this.renderMonthWorkspace(container, effectivePlan, summary, currentMonth);
+      const summary = computeMonthSummary(effectivePlan, expenses, fundsData.transactions);
+      const fundsOverview = computeFundsSummary(fundsData.config, fundsData.transactions);
+      this.renderMonthWorkspace(
+        container,
+        effectivePlan,
+        summary,
+        currentMonth,
+        fundsData.config,
+        fundsOverview.funds
+      );
     }
   }
 
@@ -645,6 +696,19 @@ export class FinPlansView extends ItemView {
   ): void {
     const navGroup = topBar.createDiv({ cls: "finplans-nav-icons" });
 
+    const fundsBtn = navGroup.createEl("button", {
+      cls: "finplans-icon-btn",
+      attr: {
+        type: "button",
+        "aria-label": "Funds"
+      }
+    });
+    setIcon(fundsBtn, ICON_FUNDS_CHEST);
+    fundsBtn.addEventListener("click", () => {
+      this.route = { kind: "funds" };
+      void this.render();
+    });
+
     const recurringBtn = navGroup.createEl("button", {
       cls: "finplans-icon-btn",
       attr: {
@@ -699,9 +763,21 @@ export class FinPlansView extends ItemView {
     evt: MouseEvent,
     plan: MonthlyPlan,
     summary: MonthBudgetSummary,
-    currentMonth: string
+    currentMonth: string,
+    returnRoute: ReturnRoute
   ): void {
     const menu = new Menu();
+
+    menu.addItem((item) => {
+      item
+        .setTitle("See expenses")
+        .setIcon("list")
+        .onClick(() => {
+          this.selectedExpensesPocketId = null;
+          this.route = { kind: "expenses", month: plan.month, returnTo: returnRoute };
+          void this.render();
+        });
+    });
 
     menu.addItem((item) => {
       item
@@ -744,9 +820,12 @@ export class FinPlansView extends ItemView {
           const expenseSuffix = totalExpenses === 1
             ? "1 logged expense"
             : `${totalExpenses} logged expenses`;
-          const msg = totalExpenses > 0
+          const baseMsg = totalExpenses > 0
             ? `Delete ${formatMonthLabel(plan.month)}? This will also move ${expenseSuffix} to trash.`
             : `Delete ${formatMonthLabel(plan.month)}?`;
+          const msg = summary.fundTransactions.length > 0
+            ? `${baseMsg} Fund balances will not change.`
+            : baseMsg;
 
           new ConfirmDeleteModal(this.app, {
             title: "Delete month",
@@ -816,11 +895,39 @@ export class FinPlansView extends ItemView {
     }
   }
 
+  private buildFundsById(config: FundsConfig): Map<string, Fund> {
+    const map = new Map<string, Fund>();
+    for (const fund of config.funds) {
+      map.set(fund.id, fund);
+    }
+    return map;
+  }
+
+  private async loadIncomeModalSnapshot(month: string): Promise<IncomeModalSnapshot> {
+    const [{ plan, expenses }, fundsData] = await Promise.all([
+      this.store.loadMonthData(month),
+      this.store.loadFundsData()
+    ]);
+    if (!plan) {
+      throw new Error(`No monthly plan found for ${month}.`);
+    }
+    const summary = computeMonthSummary(plan, expenses, fundsData.transactions);
+    const overview = computeFundsSummary(fundsData.config, fundsData.transactions);
+    return {
+      plan,
+      summary,
+      funds: overview.funds,
+      fundsById: this.buildFundsById(fundsData.config)
+    };
+  }
+
   private renderMonthWorkspace(
     container: HTMLElement,
     plan: MonthlyPlan,
     summary: MonthBudgetSummary,
-    currentMonth: string
+    currentMonth: string,
+    fundsConfig: FundsConfig,
+    funds: FundSummary[]
   ): void {
     const settings = this.store.getCurrentSettings();
     const cardFormat = this.store.getMoneyFormatOptions(true);
@@ -863,10 +970,24 @@ export class FinPlansView extends ItemView {
       text: formatMonthLabel(plan.month)
     });
 
-    const returnRoute: RecurringReturnRoute = plan.month === currentMonth
+    const returnRoute: ReturnRoute = plan.month === currentMonth
       ? { kind: "home" }
       : { kind: "month", month: plan.month };
     const navGroup = topBar.createDiv({ cls: "finplans-nav-icons" });
+
+    const fundsBtn = navGroup.createEl("button", {
+      cls: "finplans-icon-btn",
+      attr: {
+        type: "button",
+        "aria-label": "Funds"
+      }
+    });
+    setIcon(fundsBtn, ICON_FUNDS_CHEST);
+    fundsBtn.addEventListener("click", () => {
+      this.route = { kind: "funds", returnTo: returnRoute };
+      void this.render();
+    });
+
     const recurringBtn = navGroup.createEl("button", {
       cls: "finplans-icon-btn",
       attr: {
@@ -902,10 +1023,71 @@ export class FinPlansView extends ItemView {
     });
     setIcon(moreBtn, "more-vertical");
     moreBtn.addEventListener("click", (evt) => {
-      this.openMonthMenu(evt, plan, summary, currentMonth);
+      this.openMonthMenu(evt, plan, summary, currentMonth, returnRoute);
     });
 
-    // Summary header: Income (tappable) | Unallocated | Total remaining
+    const openIncomeModal = (initialTab: IncomeActionTab): void => {
+      const initialSnapshot: IncomeModalSnapshot = {
+        plan,
+        summary,
+        funds,
+        fundsById: this.buildFundsById(fundsConfig)
+      };
+      new IncomeActionModal(
+        this.app,
+        initialSnapshot,
+        exactFormat,
+        settings.timeFormat,
+        {
+          onAddIncome: async (amount, note) => {
+            await this.store.addExtraIncome(plan.month, amount, note);
+            const next = await this.loadIncomeModalSnapshot(plan.month);
+            await this.render();
+            return next;
+          },
+          onChangeBaseIncome: async (newBase) => {
+            await this.store.updateBaseIncome(plan.month, newBase);
+            const next = await this.loadIncomeModalSnapshot(plan.month);
+            await this.render();
+            return next;
+          },
+          onDeleteExtraIncome: async (extraId) => {
+            await this.store.deleteExtraIncome(plan.month, extraId);
+            const next = await this.loadIncomeModalSnapshot(plan.month);
+            await this.render();
+            return next;
+          },
+          onMoveToFund: async (targetFund, amount, note) => {
+            await this.store.addFundTransaction({
+              type: "month_to_fund",
+              amount,
+              toFundId: targetFund.id,
+              toFundName: targetFund.name,
+              month: plan.month,
+              note
+            });
+            const next = await this.loadIncomeModalSnapshot(plan.month);
+            await this.render();
+            return next;
+          },
+          onDeleteFundTransaction: async (filePath) => {
+            await this.store.deleteFundTransaction(filePath);
+            const next = await this.loadIncomeModalSnapshot(plan.month);
+            await this.render();
+            return next;
+          },
+          onCreateFund: async (name, target) => {
+            const fund = await this.store.addFund(name, target);
+            const next = await this.loadIncomeModalSnapshot(plan.month);
+            await this.render();
+            return { snapshot: next, fund };
+          }
+        },
+        initialTab
+      ).open();
+    };
+
+    // Summary header: Income | Unallocated | Total remaining (all 1-tap interactive)
     const summaryGrid = root.createDiv({ cls: "finplans-summary-grid" });
 
     const incomeCard = summaryGrid.createEl("button", {
@@ -924,43 +1106,53 @@ export class FinPlansView extends ItemView {
       text: formatMoney(summary.totalIncome, cardFormat)
     });
     incomeCard.addEventListener("click", () => {
-      new IncomeActionModal(this.app, plan, exactFormat, settings.timeFormat, {
-        onAddIncome: async (amount, note) => {
-          const updated = await this.store.addExtraIncome(plan.month, amount, note);
-          await this.render();
-          return updated;
-        },
-        onChangeBaseIncome: async (newBase) => {
-          const updated = await this.store.updateBaseIncome(plan.month, newBase);
-          await this.render();
-          return updated;
-        },
-        onDeleteExtraIncome: async (extraId) => {
-          const updated = await this.store.deleteExtraIncome(plan.month, extraId);
-          await this.render();
-          return updated;
-        }
-      }).open();
+      openIncomeModal("add");
     });
 
-    const unallocatedCard = summaryGrid.createDiv({ cls: "finplans-summary-card" });
-    unallocatedCard.createDiv({ cls: "finplans-summary-label", text: "Unallocated" });
+    const unallocatedCard = summaryGrid.createEl("button", {
+      cls: "finplans-summary-card finplans-summary-card-interactive",
+      attr: {
+        type: "button",
+        "aria-label": "Move unallocated income to a fund"
+      }
+    });
+    const unallocatedTop = unallocatedCard.createDiv({ cls: "finplans-summary-label-row" });
+    unallocatedTop.createSpan({ cls: "finplans-summary-label", text: "Unallocated" });
+    const unallocatedIcon = unallocatedTop.createSpan({ cls: "finplans-summary-cue-icon" });
+    setIcon(unallocatedIcon, "arrow-right");
     unallocatedCard.createDiv({
       cls: summary.unallocated < 0
         ? "finplans-summary-value is-negative"
         : "finplans-summary-value",
       text: formatMoney(summary.unallocated, cardFormat)
     });
+    unallocatedCard.addEventListener("click", () => {
+      openIncomeModal("move-to-fund");
+    });
 
-    const remainingCard = summaryGrid.createDiv({ cls: "finplans-summary-card" });
-    const remainingLabel = remainingCard.createDiv({ cls: "finplans-summary-label" });
+    const remainingCard = summaryGrid.createEl("button", {
+      cls: "finplans-summary-card finplans-summary-card-interactive",
+      attr: {
+        type: "button",
+        "aria-label": "See all expenses for this month"
+      }
+    });
+    const remainingTop = remainingCard.createDiv({ cls: "finplans-summary-label-row" });
+    const remainingLabel = remainingTop.createSpan({ cls: "finplans-summary-label" });
     remainingLabel.createSpan({ cls: "label-full", text: "Total remaining" });
     remainingLabel.createSpan({ cls: "label-short", text: "Remaining" });
+    const remainingIcon = remainingTop.createSpan({ cls: "finplans-summary-cue-icon" });
+    setIcon(remainingIcon, "list");
     remainingCard.createDiv({
       cls: summary.totalRemaining < 0
         ? "finplans-summary-value is-negative"
         : "finplans-summary-value",
       text: formatMoney(summary.totalRemaining, cardFormat)
+    });
+    remainingCard.addEventListener("click", () => {
+      this.selectedExpensesPocketId = null;
+      this.route = { kind: "expenses", month: plan.month, returnTo: returnRoute };
+      void this.render();
     });
 
     // Expense pockets list
@@ -1030,8 +1222,8 @@ export class FinPlansView extends ItemView {
 
     const openPrimaryModal = (): void => {
       new PocketActionModal(this.app, summary, exactFormat, {
-        onAddExpense: async (amount, note) => {
-          await this.store.addExpense(month, summary.pocket, amount, note);
+        onAddExpense: async (amount, note, category) => {
+          await this.store.addExpense(month, summary.pocket, amount, note, category);
           this.pendingHighlightPocketId = summary.pocket.id;
           await this.render();
         },
@@ -1284,7 +1476,7 @@ export class FinPlansView extends ItemView {
   private async renderRecurringView(
     container: HTMLElement,
     gen: number,
-    returnTo?: RecurringReturnRoute
+    returnTo?: ReturnRoute
   ): Promise<void> {
     const recurring = await this.store.loadRecurring();
     if (gen !== this.renderGeneration) {
@@ -1440,6 +1632,586 @@ export class FinPlansView extends ItemView {
     });
   }
 
+  private async renderExpensesView(
+    container: HTMLElement,
+    month: string,
+    returnTo: ReturnRoute,
+    gen: number
+  ): Promise<void> {
+    const { plan, expenses } = await this.store.loadMonthData(month);
+    if (gen !== this.renderGeneration) {
+      return;
+    }
+    if (!plan) {
+      this.route = returnTo;
+      await this.render();
+      return;
+    }
+
+    if (
+      this.selectedExpensesPocketId !== null &&
+      !plan.pockets.some((p) => p.id === this.selectedExpensesPocketId)
+    ) {
+      this.selectedExpensesPocketId = null;
+    }
+
+    const settings = this.store.getCurrentSettings();
+    const exactFormat = this.store.getMoneyFormatOptions(false);
+    const allItems = getAllMonthExpensesSorted(plan, expenses);
+    const filteredItems = this.selectedExpensesPocketId === null
+      ? allItems
+      : allItems.filter((item) => item.pocketId === this.selectedExpensesPocketId);
+
+    let filteredTotal: MinorUnits = 0;
+    for (const item of filteredItems) {
+      filteredTotal += item.amount;
+    }
+
+    const root = this.createViewShell(container);
+
+    const backLabel = returnTo.kind === "month"
+      ? `Back to ${formatMonthLabel(returnTo.month)}`
+      : "Back to home";
+
+    const topBar = root.createDiv({ cls: "finplans-topbar" });
+    const backWrap = topBar.createDiv({ cls: "finplans-back-header" });
+    const backBtn = backWrap.createEl("button", {
+      cls: "finplans-icon-btn",
+      attr: {
+        type: "button",
+        "aria-label": backLabel
+      }
+    });
+    setIcon(backBtn, "arrow-left");
+    backBtn.addEventListener("click", () => {
+      this.route = returnTo;
+      void this.render();
+    });
+    const titleGroup = backWrap.createDiv({ cls: "finplans-title-group" });
+    titleGroup.createEl("h2", {
+      cls: "finplans-month-title",
+      text: "Expenses"
+    });
+    titleGroup.createDiv({
+      cls: "finplans-subtitle",
+      text: formatMonthLabel(month)
+    });
+
+    const summaryBar = root.createDiv({ cls: "finplans-expenses-summary" });
+    summaryBar.createSpan({
+      cls: "finplans-expenses-summary-total",
+      text: `Spent ${formatMoney(filteredTotal, exactFormat)}`
+    });
+    summaryBar.createSpan({
+      cls: "finplans-expenses-summary-count",
+      text: filteredItems.length === 1 ? "1 expense" : `${filteredItems.length} expenses`
+    });
+
+    if (plan.pockets.length > 0) {
+      const chipRow = root.createDiv({ cls: "finplans-filter-chips" });
+      const allChip = chipRow.createEl("button", {
+        cls: this.selectedExpensesPocketId === null
+          ? "finplans-filter-chip is-active"
+          : "finplans-filter-chip",
+        text: "All",
+        attr: { type: "button" }
+      });
+      allChip.addEventListener("click", () => {
+        if (this.selectedExpensesPocketId !== null) {
+          this.selectedExpensesPocketId = null;
+          void this.render();
+        }
+      });
+
+      for (const pocket of plan.pockets) {
+        const chip = chipRow.createEl("button", {
+          cls: this.selectedExpensesPocketId === pocket.id
+            ? "finplans-filter-chip is-active"
+            : "finplans-filter-chip",
+          text: pocket.name,
+          attr: { type: "button" }
+        });
+        chip.addEventListener("click", () => {
+          if (this.selectedExpensesPocketId !== pocket.id) {
+            this.selectedExpensesPocketId = pocket.id;
+            void this.render();
+          }
+        });
+      }
+    }
+
+    if (filteredItems.length === 0) {
+      root.createDiv({
+        cls: "finplans-empty-state",
+        text: this.selectedExpensesPocketId === null
+          ? "No expenses logged this month."
+          : "No expenses logged for this pocket."
+      });
+      return;
+    }
+
+    const list = root.createDiv({ cls: "finplans-feed-list" });
+    for (const group of groupByLocalDay(filteredItems)) {
+      list.createDiv({ cls: "finplans-day-heading", text: group.heading });
+      for (const item of group.items) {
+        const row = list.createDiv({ cls: "finplans-entry-row" });
+        const info = row.createDiv({ cls: "finplans-entry-info" });
+
+        const topRow = info.createDiv({ cls: "finplans-entry-top" });
+        topRow.createSpan({
+          cls: "finplans-entry-amount",
+          text: formatMoney(item.amount, exactFormat)
+        });
+        topRow.createSpan({
+          cls: "finplans-pill",
+          text: item.pocketName
+        });
+        const categoryLabel = getExpenseCategoryLabel(item.category);
+        if (categoryLabel) {
+          topRow.createSpan({
+            cls: "finplans-pill finplans-pill-category",
+            text: categoryLabel
+          });
+        }
+
+        const metaParts: string[] = [];
+        if (item.note) {
+          metaParts.push(item.note);
+        }
+        if (item.createdAt) {
+          const time = formatLocalTime(item.createdAt, settings.timeFormat);
+          if (time) {
+            metaParts.push(time);
+          }
+        }
+        if (metaParts.length > 0) {
+          info.createSpan({
+            cls: "finplans-entry-meta",
+            text: metaParts.join(" · ")
+          });
+        }
+
+        const delBtn = row.createEl("button", {
+          cls: "finplans-icon-btn finplans-danger-icon",
+          attr: {
+            type: "button",
+            "aria-label": "Delete expense"
+          }
+        });
+        setIcon(delBtn, "trash-2");
+        attachTwoTapConfirm(delBtn, () => {
+          delBtn.disabled = true;
+          void (async () => {
+            try {
+              await this.store.deleteExpense(item.filePath);
+              await this.render();
+            } catch (err) {
+              delBtn.disabled = false;
+              const message = err instanceof Error ? err.message : "Failed to delete expense.";
+              new Notice(message);
+            }
+          })();
+        });
+      }
+    }
+  }
+
+  private async renderFundsView(
+    container: HTMLElement,
+    gen: number,
+    returnTo?: ReturnRoute
+  ): Promise<void> {
+    const { config, transactions } = await this.store.loadFundsData();
+    if (gen !== this.renderGeneration) {
+      return;
+    }
+
+    const overview = computeFundsSummary(config, transactions);
+    const fundsById = this.buildFundsById(config);
+    const existingMonths = this.store.listAvailableMonths();
+    const currentMonth = getCurrentMonthKey();
+
+    const settings = this.store.getCurrentSettings();
+    const cardFormat = this.store.getMoneyFormatOptions(true);
+    const exactFormat = this.store.getMoneyFormatOptions(false);
+    const sym = exactFormat.currencySymbol;
+
+    const root = this.createViewShell(container);
+
+    const backLabel = returnTo?.kind === "month"
+      ? `Back to ${formatMonthLabel(returnTo.month)}`
+      : "Back to home";
+
+    const topBar = root.createDiv({ cls: "finplans-topbar" });
+    const backWrap = topBar.createDiv({ cls: "finplans-back-header" });
+    const backBtn = backWrap.createEl("button", {
+      cls: "finplans-icon-btn",
+      attr: {
+        type: "button",
+        "aria-label": backLabel
+      }
+    });
+    setIcon(backBtn, "arrow-left");
+    backBtn.addEventListener("click", () => {
+      this.route = returnTo ?? { kind: "home" };
+      void this.render();
+    });
+    backWrap.createEl("h2", {
+      cls: "finplans-month-title",
+      text: "Funds"
+    });
+
+    const summaryCard = root.createDiv({ cls: "finplans-funds-summary-card" });
+    summaryCard.createDiv({
+      cls: "finplans-summary-label",
+      text: "Total in funds"
+    });
+    summaryCard.createDiv({
+      cls: "finplans-funds-summary-value",
+      text: formatMoney(overview.totalBalance, cardFormat)
+    });
+    summaryCard.createDiv({
+      cls: "finplans-entry-meta",
+      text: overview.funds.length === 1
+        ? "1 active fund"
+        : `${overview.funds.length} active funds`
+    });
+
+    const list = root.createDiv({ cls: "finplans-pocket-list" });
+    if (overview.funds.length === 0) {
+      list.createDiv({
+        cls: "finplans-empty-state",
+        text: "No funds yet. Tap + to create your first fund."
+      });
+    } else {
+      for (const fundSummary of overview.funds) {
+        this.renderFundCard(
+          list,
+          fundSummary,
+          overview.funds,
+          fundsById,
+          existingMonths,
+          currentMonth,
+          cardFormat,
+          exactFormat,
+          settings
+        );
+      }
+    }
+
+    this.renderFab(container, "Add fund", () => {
+      new FundFormModal(this.app, sym, {
+        mode: "create",
+        title: "Create fund",
+        onSubmit: async (name, target) => {
+          const created = await this.store.addFund(name, target);
+          this.pendingHighlightFundId = created.id;
+          await this.render();
+        }
+      }).open();
+    });
+  }
+
+  private renderFundCard(
+    listEl: HTMLElement,
+    summary: FundSummary,
+    allFunds: FundSummary[],
+    fundsById: Map<string, Fund>,
+    existingMonths: string[],
+    currentMonth: string,
+    cardFormat: MoneyFormatOptions,
+    exactFormat: MoneyFormatOptions,
+    settings: FinPlansSettings
+  ): void {
+    const classes = ["finplans-pocket-card"];
+    if (this.pendingHighlightFundId === summary.fund.id) {
+      classes.push("is-just-updated");
+      this.pendingHighlightFundId = null;
+    }
+
+    const card = listEl.createDiv({
+      cls: classes.join(" "),
+      attr: {
+        role: "button",
+        tabindex: "0",
+        "aria-label": `${summary.fund.name}, balance ${formatMoney(summary.balance, cardFormat)}`
+      }
+    });
+
+    const openActionModal = (): void => {
+      new FundActionModal(
+        this.app,
+        summary,
+        allFunds,
+        existingMonths,
+        currentMonth,
+        exactFormat,
+        {
+          onMoveToMonth: async (month, amount, note) => {
+            await this.store.addFundTransaction({
+              type: "fund_to_month",
+              amount,
+              fromFundId: summary.fund.id,
+              fromFundName: summary.fund.name,
+              month,
+              note
+            });
+            this.pendingHighlightFundId = summary.fund.id;
+            await this.render();
+          },
+          onMoveToFund: async (targetFund, amount, note) => {
+            await this.store.addFundTransaction({
+              type: "fund_to_fund",
+              amount,
+              fromFundId: summary.fund.id,
+              fromFundName: summary.fund.name,
+              toFundId: targetFund.id,
+              toFundName: targetFund.name,
+              note
+            });
+            this.pendingHighlightFundId = summary.fund.id;
+            await this.render();
+          },
+          onDeposit: async (amount, note) => {
+            await this.store.addFundTransaction({
+              type: "deposit",
+              amount,
+              toFundId: summary.fund.id,
+              toFundName: summary.fund.name,
+              note
+            });
+            this.pendingHighlightFundId = summary.fund.id;
+            await this.render();
+          },
+          onWithdraw: async (amount, note) => {
+            await this.store.addFundTransaction({
+              type: "withdraw",
+              amount,
+              fromFundId: summary.fund.id,
+              fromFundName: summary.fund.name,
+              note
+            });
+            this.pendingHighlightFundId = summary.fund.id;
+            await this.render();
+          }
+        }
+      ).open();
+    };
+
+    let longPressTimer: number | null = null;
+    let longPressFired = false;
+    let lastMenuAt = 0;
+    let startX = 0;
+    let startY = 0;
+
+    const openMenuAt = (x: number, y: number): void => {
+      lastMenuAt = Date.now();
+      this.openFundContextMenu({ x, y }, summary, fundsById, exactFormat, settings);
+    };
+    const cancelLongPress = (): void => {
+      if (longPressTimer !== null) {
+        window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+    };
+
+    card.addEventListener("pointerdown", (evt) => {
+      const target = evt.target;
+      const onMenuBtn =
+        target instanceof Node &&
+        target.instanceOf(Element) &&
+        target.closest(".finplans-pocket-menu-btn") !== null;
+      if (evt.pointerType === "mouse" || onMenuBtn) {
+        return;
+      }
+      longPressFired = false;
+      startX = evt.clientX;
+      startY = evt.clientY;
+      cancelLongPress();
+      longPressTimer = window.setTimeout(() => {
+        longPressTimer = null;
+        longPressFired = true;
+        openMenuAt(startX, startY);
+      }, 500);
+    });
+    card.addEventListener("pointermove", (evt) => {
+      if (
+        longPressTimer !== null &&
+        Math.hypot(evt.clientX - startX, evt.clientY - startY) > 10
+      ) {
+        cancelLongPress();
+      }
+    });
+    card.addEventListener("pointerup", cancelLongPress);
+    card.addEventListener("pointercancel", cancelLongPress);
+    card.addEventListener("pointerleave", cancelLongPress);
+    card.addEventListener("contextmenu", (evt) => {
+      evt.preventDefault();
+      if (Date.now() - lastMenuAt < 800) {
+        return;
+      }
+      cancelLongPress();
+      openMenuAt(evt.clientX, evt.clientY);
+    });
+
+    card.addEventListener("click", () => {
+      if (longPressFired) {
+        longPressFired = false;
+        return;
+      }
+      openActionModal();
+    });
+    card.addEventListener("keydown", (evt) => {
+      if (evt.key === "Enter" || evt.key === " ") {
+        evt.preventDefault();
+        openActionModal();
+      }
+    });
+
+    const topRow = card.createDiv({ cls: "finplans-pocket-top" });
+    const nameWrap = topRow.createDiv({ cls: "finplans-pocket-name-wrap" });
+    nameWrap.createSpan({ cls: "finplans-pocket-name", text: summary.fund.name });
+
+    const menuBtn = topRow.createEl("button", {
+      cls: "finplans-icon-btn finplans-pocket-menu-btn",
+      attr: {
+        type: "button",
+        "aria-label": `Options for ${summary.fund.name}`
+      }
+    });
+    setIcon(menuBtn, "more-vertical");
+
+    menuBtn.addEventListener("click", (evt) => {
+      evt.stopPropagation();
+      const rect = menuBtn.getBoundingClientRect();
+      lastMenuAt = Date.now();
+      this.openFundContextMenu(
+        { x: rect.left, y: rect.bottom },
+        summary,
+        fundsById,
+        exactFormat,
+        settings
+      );
+    });
+    menuBtn.addEventListener("keydown", (evt) => {
+      if (evt.key === "Enter" || evt.key === " ") {
+        evt.stopPropagation();
+      }
+    });
+
+    card.createDiv({
+      cls: "finplans-pocket-remaining",
+      text: formatMoney(summary.balance, cardFormat)
+    });
+
+    const bottomRow = card.createDiv({ cls: "finplans-pocket-bottom" });
+    const hasTarget = summary.fund.target !== undefined && summary.fund.target > 0;
+    if (hasTarget && summary.fund.target !== undefined) {
+      bottomRow.createDiv({
+        cls: "finplans-pocket-subtext",
+        text: `Saved ${formatMoney(summary.balance, cardFormat)} of ${formatMoney(summary.fund.target, cardFormat)}`
+      });
+      if (settings.showProgressBars) {
+        const pct = Math.min(100, Math.max(0, Math.round((summary.balance / summary.fund.target) * 100)));
+        const isComplete = summary.balance >= summary.fund.target;
+        bottomRow.createEl("progress", {
+          cls: isComplete ? "finplans-progress is-complete" : "finplans-progress",
+          attr: {
+            max: "100",
+            value: String(pct)
+          }
+        });
+      }
+    } else {
+      const activityText = summary.transactionCount === 0
+        ? "No activity yet"
+        : summary.transactionCount === 1
+          ? "1 entry"
+          : `${summary.transactionCount} entries`;
+      bottomRow.createDiv({
+        cls: "finplans-pocket-subtext",
+        text: activityText
+      });
+    }
+  }
+
+  private openFundContextMenu(
+    anchor: { x: number; y: number },
+    summary: FundSummary,
+    fundsById: Map<string, Fund>,
+    exactFormat: MoneyFormatOptions,
+    settings: FinPlansSettings
+  ): void {
+    const sym = exactFormat.currencySymbol;
+    const menu = new Menu();
+
+    menu.addItem((item) => {
+      item
+        .setTitle("Manage history")
+        .setIcon("list")
+        .onClick(() => {
+          new FundHistoryModal(
+            this.app,
+            summary,
+            fundsById,
+            exactFormat,
+            settings.timeFormat,
+            async (filePath) => {
+              await this.store.deleteFundTransaction(filePath);
+              await this.render();
+            }
+          ).open();
+        });
+    });
+
+    menu.addItem((item) => {
+      item
+        .setTitle("Edit fund")
+        .setIcon("pencil")
+        .onClick(() => {
+          new FundFormModal(this.app, sym, {
+            mode: "edit",
+            title: "Edit fund",
+            initialName: summary.fund.name,
+            initialTarget: summary.fund.target,
+            onSubmit: async (name, target) => {
+              await this.store.updateFund(summary.fund.id, name, target);
+              this.pendingHighlightFundId = summary.fund.id;
+              await this.render();
+            }
+          }).open();
+        });
+    });
+
+    menu.addSeparator();
+
+    menu.addItem((item) => {
+      item
+        .setTitle("Delete fund")
+        .setIcon("trash-2")
+        .setWarning(true)
+        .onClick(() => {
+          const check = canDeleteFund(summary);
+          if (!check.ok) {
+            new Notice(check.reason);
+            return;
+          }
+
+          new ConfirmDeleteModal(this.app, {
+            title: "Delete fund",
+            message: `Delete "${summary.fund.name}"? Past transfer notes will stay intact so historical months and other funds do not change.`,
+            confirmLabel: "Delete fund",
+            onConfirm: async () => {
+              await this.store.deleteFund(summary.fund.id);
+              await this.render();
+            }
+          }).open();
+        });
+    });
+
+    menu.showAtPosition(anchor);
+  }
+
   private async renderMonthsListView(
     container: HTMLElement,
     currentMonth: string,
@@ -1455,11 +2227,12 @@ export class FinPlansView extends ItemView {
     }, 150);
     let loaded: Array<MonthBudgetSummary | null>;
     try {
-      loaded = await Promise.all(
-        allMonths.map(async (month) => {
-          const { plan, expenses } = await this.store.loadMonthData(month);
-          return plan ? computeMonthSummary(plan, expenses) : null;
-        })
+      const [fundTransactions, monthResults] = await Promise.all([
+        this.store.loadFundTransactions(),
+        Promise.all(allMonths.map((month) => this.store.loadMonthData(month)))
+      ]);
+      loaded = monthResults.map(({ plan, expenses }) =>
+        plan ? computeMonthSummary(plan, expenses, fundTransactions) : null
       );
     } finally {
       window.clearTimeout(loadingTimer);

@@ -1,4 +1,5 @@
 import { Plugin } from "obsidian";
+import { registerFinPlansIcons } from "./icons";
 import { FinPlansSettingTab } from "./settings";
 import { VaultStore } from "./storage/vaultStore";
 import { DEFAULT_SETTINGS, type FinPlansSettings } from "./types";
@@ -10,6 +11,7 @@ export default class FinPlansPlugin extends Plugin {
   private refreshTimer: number | null = null;
 
   async onload(): Promise<void> {
+    registerFinPlansIcons();
     await this.loadSettings();
     this.store = new VaultStore(this.app, () => this.settings);
 

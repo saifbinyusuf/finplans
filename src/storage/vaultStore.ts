@@ -9,9 +9,18 @@ import {
   mergeMissingRecurringPockets,
   syncPlanRecurringFlags
 } from "../logic/budget";
+import {
+  canDeleteFund,
+  canDeleteFundTransaction,
+  computeFundsSummary
+} from "../logic/funds";
 import type {
+  ExpenseCategory,
   ExpenseEntry,
   FinPlansSettings,
+  Fund,
+  FundTransaction,
+  FundsConfig,
   MinorUnits,
   MoneyFormatOptions,
   MonthlyPlan,
@@ -20,10 +29,15 @@ import type {
 } from "../types";
 import {
   buildExpenseFilename,
+  buildFundTransactionFilename,
   parseExpenseMarkdown,
+  parseFundTransactionMarkdown,
+  parseFundsMarkdown,
   parsePlanMarkdown,
   parseRecurringMarkdown,
   serializeExpenseMarkdown,
+  serializeFundTransactionMarkdown,
+  serializeFundsMarkdown,
   serializePlanMarkdown,
   serializeRecurringMarkdown
 } from "./markdown";
@@ -77,6 +91,18 @@ export class VaultStore {
 
   getExpensesFolderPath(month: string): string {
     return normalizePath(`${this.getMonthFolderPath(month)}/expenses`);
+  }
+
+  getFundsFolderPath(): string {
+    return normalizePath(`${this.getRootPath()}/funds`);
+  }
+
+  getFundsConfigPath(): string {
+    return normalizePath(`${this.getFundsFolderPath()}/funds.md`);
+  }
+
+  getFundTransactionsFolderPath(): string {
+    return normalizePath(`${this.getFundsFolderPath()}/transactions`);
   }
 
   /** Checks whether a vault path falls inside the configured FinPlans root folder. */
@@ -203,6 +229,22 @@ export class VaultStore {
       month: newMonth
     };
     await this.saveMonthPlan(updated);
+
+    const fundTransactions = await this.loadFundTransactions();
+    const moneyFormat = this.getMoneyFormatOptions(false);
+    const timeFormat = this.getSettings().timeFormat;
+    for (const tx of fundTransactions) {
+      if (tx.month === oldMonth) {
+        const { filePath, ...rest } = tx;
+        const content = serializeFundTransactionMarkdown(
+          { ...rest, month: newMonth },
+          moneyFormat,
+          timeFormat
+        );
+        await this.writeTextFile(filePath, content);
+      }
+    }
+
     return updated;
   }
 
@@ -262,7 +304,8 @@ export class VaultStore {
     month: string,
     pocket: Pocket,
     amount: MinorUnits,
-    note: string
+    note: string,
+    category?: ExpenseCategory
   ): Promise<ExpenseEntry> {
     const expensesFolder = this.getExpensesFolderPath(month);
     await this.ensureFolder(expensesFolder);
@@ -286,13 +329,18 @@ export class VaultStore {
     }
 
     const trimmedNote = note.trim();
+    const payload: Omit<ExpenseEntry, "filePath"> = {
+      pocketId: pocket.id,
+      amount,
+      note: trimmedNote,
+      createdAt
+    };
+    if (category) {
+      payload.category = category;
+    }
+
     const content = serializeExpenseMarkdown(
-      {
-        pocketId: pocket.id,
-        amount,
-        note: trimmedNote,
-        createdAt
-      },
+      payload,
       pocket.name,
       this.getMoneyFormatOptions(false),
       this.getSettings().timeFormat
@@ -302,10 +350,7 @@ export class VaultStore {
 
     return {
       filePath,
-      pocketId: pocket.id,
-      amount,
-      note: trimmedNote,
-      createdAt
+      ...payload
     };
   }
 
@@ -575,5 +620,234 @@ export class VaultStore {
     await this.saveRecurring(updated);
     await this.syncNonPastMonthsRecurringFlags(updated);
     return updated;
+  }
+
+  async loadFundsConfig(): Promise<FundsConfig> {
+    const file = this.app.vault.getAbstractFileByPath(this.getFundsConfigPath());
+    if (!(file instanceof TFile)) {
+      return { funds: [] };
+    }
+    const content = await this.app.vault.read(file);
+    return parseFundsMarkdown(content);
+  }
+
+  async saveFundsConfig(config: FundsConfig): Promise<void> {
+    const content = serializeFundsMarkdown(config, this.getMoneyFormatOptions(false));
+    await this.writeTextFile(this.getFundsConfigPath(), content);
+  }
+
+  async loadFundTransactions(): Promise<FundTransaction[]> {
+    const folder = this.app.vault.getAbstractFileByPath(this.getFundTransactionsFolderPath());
+    if (!(folder instanceof TFolder)) {
+      return [];
+    }
+
+    const entries: FundTransaction[] = [];
+    for (const child of folder.children) {
+      if (child instanceof TFile && child.extension === "md") {
+        const content = await this.app.vault.read(child);
+        const parsed = parseFundTransactionMarkdown(content, child.path);
+        if (parsed) {
+          entries.push(parsed);
+        }
+      }
+    }
+    return entries;
+  }
+
+  async loadFundsData(): Promise<{ config: FundsConfig; transactions: FundTransaction[] }> {
+    const [config, transactions] = await Promise.all([
+      this.loadFundsConfig(),
+      this.loadFundTransactions()
+    ]);
+    return { config, transactions };
+  }
+
+  async addFund(name: string, target?: MinorUnits): Promise<Fund> {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      throw new Error("Enter a fund name.");
+    }
+
+    const config = await this.loadFundsConfig();
+    const newFund: Fund = {
+      id: generateShortId("fnd"),
+      name: trimmed
+    };
+    if (target !== undefined && target > 0) {
+      newFund.target = target;
+    }
+
+    await this.saveFundsConfig({
+      funds: [...config.funds, newFund]
+    });
+    return newFund;
+  }
+
+  async updateFund(
+    fundId: string,
+    name: string,
+    target?: MinorUnits
+  ): Promise<FundsConfig> {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      throw new Error("Enter a fund name.");
+    }
+
+    const config = await this.loadFundsConfig();
+    const exists = config.funds.some((f) => f.id === fundId);
+    if (!exists) {
+      throw new Error("Fund not found.");
+    }
+
+    const updated: FundsConfig = {
+      funds: config.funds.map((f) => {
+        if (f.id !== fundId) {
+          return f;
+        }
+        const next: Fund = { id: f.id, name: trimmed };
+        if (target !== undefined && target > 0) {
+          next.target = target;
+        }
+        return next;
+      })
+    };
+    await this.saveFundsConfig(updated);
+    return updated;
+  }
+
+  async deleteFund(fundId: string): Promise<FundsConfig> {
+    const { config, transactions } = await this.loadFundsData();
+    const overview = computeFundsSummary(config, transactions);
+    const summary = overview.funds.find((f) => f.fund.id === fundId);
+    if (!summary) {
+      throw new Error("Fund not found.");
+    }
+
+    const check = canDeleteFund(summary);
+    if (!check.ok) {
+      throw new Error(check.reason);
+    }
+
+    const updated: FundsConfig = {
+      funds: config.funds.filter((f) => f.id !== fundId)
+    };
+    await this.saveFundsConfig(updated);
+    return updated;
+  }
+
+  async addFundTransaction(
+    input: Omit<FundTransaction, "filePath" | "createdAt">
+  ): Promise<FundTransaction> {
+    if (input.amount <= 0) {
+      throw new Error("Amount must be greater than 0.");
+    }
+
+    if (input.type === "fund_to_month") {
+      if (!input.month || !this.hasMonthPlan(input.month)) {
+        throw new Error("Selected month does not exist.");
+      }
+      if (!input.fromFundId) {
+        throw new Error("Source fund is required.");
+      }
+    } else if (input.type === "month_to_fund") {
+      if (!input.month) {
+        throw new Error("Source month is required.");
+      }
+      if (!input.toFundId) {
+        throw new Error("Destination fund is required.");
+      }
+    } else if (input.type === "fund_to_fund") {
+      if (!input.fromFundId || !input.toFundId) {
+        throw new Error("Both source and destination funds are required.");
+      }
+      if (input.fromFundId === input.toFundId) {
+        throw new Error("Choose two different funds.");
+      }
+    } else if (input.type === "deposit") {
+      if (!input.toFundId) {
+        throw new Error("Destination fund is required.");
+      }
+    } else if (input.type === "withdraw") {
+      if (!input.fromFundId) {
+        throw new Error("Source fund is required.");
+      }
+    }
+
+    if (
+      (input.type === "fund_to_month" ||
+        input.type === "fund_to_fund" ||
+        input.type === "withdraw") &&
+      input.fromFundId
+    ) {
+      const { config, transactions } = await this.loadFundsData();
+      const overview = computeFundsSummary(config, transactions);
+      const source = overview.funds.find((f) => f.fund.id === input.fromFundId);
+      if (!source) {
+        throw new Error("Source fund not found.");
+      }
+      if (input.amount > source.balance) {
+        throw new Error(`Amount exceeds "${source.fund.name}" balance.`);
+      }
+    }
+
+    const txFolder = this.getFundTransactionsFolderPath();
+    await this.ensureFolder(txFolder);
+
+    const now = new Date();
+    const createdAt = now.toISOString();
+
+    let filePath = "";
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const filename = buildFundTransactionFilename(now, generateRandomChars(4));
+      const candidate = normalizePath(`${txFolder}/${filename}`);
+      if (!this.app.vault.getAbstractFileByPath(candidate)) {
+        filePath = candidate;
+        break;
+      }
+    }
+
+    if (!filePath) {
+      const fallbackName = buildFundTransactionFilename(now, generateRandomChars(8));
+      filePath = normalizePath(`${txFolder}/${fallbackName}`);
+    }
+
+    const trimmedNote = input.note.trim();
+    const payload: Omit<FundTransaction, "filePath"> = {
+      ...input,
+      note: trimmedNote,
+      createdAt
+    };
+
+    const content = serializeFundTransactionMarkdown(
+      payload,
+      this.getMoneyFormatOptions(false),
+      this.getSettings().timeFormat
+    );
+
+    await this.app.vault.create(filePath, content);
+
+    return {
+      filePath,
+      ...payload
+    };
+  }
+
+  async deleteFundTransaction(filePath: string): Promise<void> {
+    const normalized = normalizePath(filePath);
+    const file = this.app.vault.getAbstractFileByPath(normalized);
+    if (!(file instanceof TFile)) {
+      return;
+    }
+
+    const { config, transactions } = await this.loadFundsData();
+    const check = canDeleteFundTransaction(config, transactions, normalized);
+    if (!check.ok) {
+      throw new Error(
+        `Cannot delete this entry because "${check.fundName}" would drop below 0.`
+      );
+    }
+
+    await this.app.fileManager.trashFile(file);
   }
 }

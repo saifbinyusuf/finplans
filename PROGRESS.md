@@ -55,6 +55,7 @@ npm run build
 - [x] `0.2.1` release: fixed mobile text overflow, Obsidian default `<button>` fixed-height/`nowrap` overrides, removed redundant calendar icon from Month top bar, and switched Month cards to ultra-minimal 2-row layout
 - [x] `0.2.4` release: removed CSS `:has()` selectors for Obsidian CSS lint compliance, synced recurring status across non-past months when templates are deleted/toggled, and added `"Recurring templates"` to every month's `⋮` menu
 - [x] `0.2.5` release (UI/UX polish, no new features): scroll-preserving re-render, accent pulse on updated pocket card, live "Remaining after / Over budget by" hint in Add expense, two-tap inline delete confirm, unified month header (🔁 📅 ⋮, single "Back to current month" chip), long-press/right-click pocket menu, parallel Months loading with delayed "Loading…", tappable default-income row (amount-only `PocketFormModal` mode), sticky setup footer (Unallocated + Start, hidden while mobile keyboard is open), muted recurring icon instead of pill, 3-across phone summary with short "Remaining" label, date-grouped Manage expenses, and modal drafts kept across tab switches
+- [x] `0.3.0` release: **See expenses** full sub-view (latest-first, day-grouped, live summary bar, horizontal pocket filter chips, two-tap delete; reachable from **Total remaining** card and month `⋮` menu), global **Funds** (`funds/funds.md` + `funds/transactions/*.md`, `Month income ↔ Fund`, `Fund ↔ Fund`, direct `Deposit` / `Withdraw`, optional target goals with progress bars, strict non-negative fund guardrails, history-preserving `0`-balance delete, symmetric monthly Income math, 3-tab `IncomeActionModal` with unified activity list, interactive 3-card summary header, custom chest icon `finplans-chest`), `Remaining` label CSS cascade fix, and selectable expense category pills (`Groceries`, `Eat-outs`, `Transport`, `Medical`, `Sadaqah`, `Others`, default `Others`) stored in expense frontmatter/body with badges in **See expenses** and **Manage expenses**.
 
 ---
 
@@ -131,3 +132,10 @@ npm run build
 - Synced recurring pocket badges (`isRecurring`) across current/upcoming months and month setup when recurring templates are deleted or toggled (`syncPlanRecurringFlags`, `VaultStore.syncNonPastMonthsRecurringFlags`), and added `"Recurring templates"` to every month's `⋮` menu with back-navigation to the originating month.
 - Bumped version to `0.2.4` across `manifest.json`, `package.json`, and `versions.json`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (27/27 passed across 3 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-12-19 — `0.3.0` See Expenses, Global Funds, Chest Icon & Expense Categories
+- Added full **See expenses** sub-view and global **Funds** (`src/logic/funds.ts`, `funds/funds.md`, `funds/transactions/*.md`, `FundFormModal`, `FundActionModal`, `FundHistoryModal`, 3-tab `IncomeActionModal` with unified activity list, symmetric monthly Income math, and interactive 3-card summary header).
+- Registered custom Lucide-style chest icon (`src/icons.ts`, `finplans-chest`) replacing `piggy-bank` and fixed the CSS cascade bug hiding `.label-short` ("Remaining") on narrow viewports.
+- Added selectable expense category pills (`Groceries`, `Eat-outs`, `Transport`, `Medical`, `Sadaqah`, `Others`, defaulting to `Others`) persisted as optional `category` in expense notes with badges in **See expenses** and **Manage expenses**.
+- Bumped version to `0.3.0` across `manifest.json`, `package.json`, and `versions.json`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (45/45 passed across 5 test files), `npm run build` (`main.js` built cleanly).

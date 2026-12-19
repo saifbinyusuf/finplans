@@ -1,12 +1,22 @@
 import { type App, Modal, Notice } from "obsidian";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
-import type { MinorUnits, MoneyFormatOptions, PocketSummary } from "../types";
+import {
+  EXPENSE_CATEGORIES,
+  type ExpenseCategory,
+  type MinorUnits,
+  type MoneyFormatOptions,
+  type PocketSummary
+} from "../types";
 import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
 
 type PocketActionTab = "expense" | "size";
 
 export interface PocketActionCallbacks {
-  onAddExpense: (amount: MinorUnits, note: string) => Promise<void>;
+  onAddExpense: (
+    amount: MinorUnits,
+    note: string,
+    category: ExpenseCategory
+  ) => Promise<void>;
   onChangeSize: (newAmount: MinorUnits) => Promise<void>;
 }
 
@@ -19,6 +29,7 @@ export class PocketActionModal extends Modal {
   private activeTab: PocketActionTab = "expense";
   private isSubmitting = false;
   private draftAmount = "";
+  private draftCategory: ExpenseCategory = "others";
   private draftNote = "";
   private draftSize: string | null = null;
 
@@ -152,6 +163,48 @@ export class PocketActionModal extends Modal {
     attachMoneyShorthand(amountInput, sym, updateAfterHint);
     updateAfterHint();
 
+    const categoryField = form.createDiv({ cls: "finplans-field" });
+    categoryField.createSpan({
+      cls: "finplans-label",
+      text: "Category",
+      attr: { id: "finplans-expense-category-label" }
+    });
+    const pillsGroup = categoryField.createDiv({
+      cls: "finplans-category-pills",
+      attr: {
+        role: "group",
+        "aria-labelledby": "finplans-expense-category-label"
+      }
+    });
+    const pillButtons: Array<{ id: ExpenseCategory; el: HTMLButtonElement }> = [];
+    const syncCategoryPills = (): void => {
+      for (const pill of pillButtons) {
+        const active = pill.id === this.draftCategory;
+        pill.el.toggleClass("is-active", active);
+        pill.el.setAttr("aria-pressed", active ? "true" : "false");
+      }
+    };
+    for (const cat of EXPENSE_CATEGORIES) {
+      const btn = pillsGroup.createEl("button", {
+        cls: "finplans-category-pill",
+        text: cat.label,
+        attr: {
+          type: "button",
+          "aria-pressed": cat.id === this.draftCategory ? "true" : "false"
+        }
+      });
+      if (cat.id === this.draftCategory) {
+        btn.addClass("is-active");
+      }
+      btn.addEventListener("click", () => {
+        if (this.draftCategory !== cat.id) {
+          this.draftCategory = cat.id;
+          syncCategoryPills();
+        }
+      });
+      pillButtons.push({ id: cat.id, el: btn });
+    }
+
     const noteField = form.createDiv({ cls: "finplans-field" });
     noteField.createEl("label", {
       cls: "finplans-label",
@@ -212,7 +265,11 @@ export class PocketActionModal extends Modal {
 
       void (async () => {
         try {
-          await this.callbacks.onAddExpense(parsed, noteInput.value.trim());
+          await this.callbacks.onAddExpense(
+            parsed,
+            noteInput.value.trim(),
+            this.draftCategory
+          );
           this.close();
         } catch (err) {
           this.isSubmitting = false;

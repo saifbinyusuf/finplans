@@ -1,0 +1,159 @@
+import { type App, Modal, Notice } from "obsidian";
+import { formatInputAmount, parseMoneyInput } from "../logic/money";
+import type { MinorUnits } from "../types";
+import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
+
+export interface FundFormConfig {
+  mode: "create" | "edit";
+  title: string;
+  initialName?: string;
+  initialTarget?: MinorUnits;
+  submitLabel?: string;
+  onSubmit: (name: string, target?: MinorUnits) => Promise<void>;
+}
+
+/** Focused modal for creating or editing a global fund with an optional target goal. */
+export class FundFormModal extends Modal {
+  private isSubmitting = false;
+
+  constructor(
+    app: App,
+    private readonly currencySymbol: string,
+    private readonly config: FundFormConfig
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    this.setTitle(this.config.title);
+    this.containerEl.addClass("finplans-modal-container");
+    this.modalEl.addClass("finplans-modal");
+    this.renderForm();
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+
+  private renderForm(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+
+    const form = contentEl.createEl("form", { cls: "finplans-form" });
+
+    const nameField = form.createDiv({ cls: "finplans-field" });
+    nameField.createEl("label", {
+      cls: "finplans-label",
+      text: "Fund name",
+      attr: { for: "finplans-fund-name" }
+    });
+    const nameInput = nameField.createEl("input", {
+      cls: "finplans-input",
+      attr: {
+        id: "finplans-fund-name",
+        type: "text",
+        placeholder: "New home, emergency fund, travel..."
+      }
+    });
+    if (this.config.initialName) {
+      nameInput.value = this.config.initialName;
+    }
+    attachKeyboardSafeFocus(nameInput, nameField);
+
+    const targetField = form.createDiv({ cls: "finplans-field" });
+    targetField.createEl("label", {
+      cls: "finplans-label",
+      text: `Target amount (${this.currencySymbol}, optional)`,
+      attr: { for: "finplans-fund-target" }
+    });
+    const targetInput = targetField.createEl("input", {
+      cls: "finplans-input finplans-input-lg",
+      attr: {
+        id: "finplans-fund-target",
+        type: "text",
+        inputmode: "decimal",
+        placeholder: "Leave blank for no target"
+      }
+    });
+    if (this.config.initialTarget !== undefined && this.config.initialTarget > 0) {
+      targetInput.value = formatInputAmount(this.config.initialTarget);
+    }
+    attachMoneyShorthand(targetInput, this.currencySymbol);
+
+    nameInput.addEventListener("keydown", (evt) => {
+      if (
+        evt.key === "Enter" &&
+        nameInput.value.trim() !== "" &&
+        targetInput.value.trim() === ""
+      ) {
+        evt.preventDefault();
+        targetInput.focus();
+      }
+    });
+
+    const errorEl = form.createDiv({ cls: "finplans-form-error" });
+
+    const submitLabel = this.config.submitLabel ??
+      (this.config.mode === "create" ? "Create fund" : "Save fund");
+
+    const actions = form.createDiv({ cls: "finplans-modal-actions" });
+    const submitBtn = actions.createEl("button", {
+      cls: "mod-cta finplans-btn-primary",
+      text: submitLabel,
+      attr: { type: "submit" }
+    });
+
+    form.addEventListener("submit", (evt) => {
+      evt.preventDefault();
+      if (this.isSubmitting) {
+        return;
+      }
+
+      const trimmedName = nameInput.value.trim();
+      if (!trimmedName) {
+        errorEl.setText("Enter a fund name.");
+        nameInput.focus();
+        return;
+      }
+
+      let target: MinorUnits | undefined;
+      const rawTarget = targetInput.value.trim();
+      if (rawTarget) {
+        const parsedTarget = parseMoneyInput(rawTarget, {
+          allowZero: false,
+          currencySymbol: this.currencySymbol
+        });
+        if (parsedTarget === null) {
+          errorEl.setText("Enter a target greater than 0, or leave it blank.");
+          targetInput.focus();
+          return;
+        }
+        target = parsedTarget;
+      }
+
+      this.isSubmitting = true;
+      submitBtn.disabled = true;
+      errorEl.setText("");
+
+      void (async () => {
+        try {
+          await this.config.onSubmit(trimmedName, target);
+          this.close();
+        } catch (err) {
+          this.isSubmitting = false;
+          submitBtn.disabled = false;
+          const message = err instanceof Error ? err.message : "Failed to save fund.";
+          errorEl.setText(message);
+          new Notice(message);
+        }
+      })();
+    });
+
+    window.setTimeout(() => {
+      nameInput.focus();
+      if (this.config.mode === "edit") {
+        nameInput.select();
+      }
+    }, 0);
+  }
+}

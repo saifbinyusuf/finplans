@@ -6,16 +6,19 @@ import {
   createInitialPlanFromRecurring,
   formatLocalDateTime,
   formatMonthLabel,
+  getAllMonthExpensesSorted,
   getCurrentMonthKey,
   getDefaultNewMonthKey,
+  getExpenseCategoryLabel,
   getNextMonthKey,
+  isExpenseCategory,
   isValidMonthKey,
   mergeMissingRecurringPockets,
   orderPocketSummaries,
   parseMonthKey,
   syncPlanRecurringFlags
 } from "../src/logic/budget";
-import type { ExpenseEntry, MonthlyPlan, RecurringConfig } from "../src/types";
+import type { ExpenseEntry, FundTransaction, MonthlyPlan, RecurringConfig } from "../src/types";
 
 describe("month key helpers", () => {
   it("validates and formats YYYY-MM keys", () => {
@@ -169,6 +172,145 @@ describe("computeMonthSummary", () => {
     expect(summary.pockets[0]?.remaining).toBe(-100000); // -1,000
     expect(summary.pockets[1]?.remaining).toBe(50000); // +500
     expect(summary.totalRemaining).toBe(-50000); // -1,000 + 500 = -500
+  });
+
+  it("adjusts totalIncome and unallocated symmetrically for month fund transfers only", () => {
+    const plan: MonthlyPlan = {
+      month: "2026-12",
+      baseIncome: 5000000, // 50,000
+      extraIncomes: [
+        { id: "inc_1", amount: 500000, note: "Bonus", createdAt: "2026-12-02T10:00:00Z" }
+      ],
+      pockets: [
+        { id: "pkt_rent", name: "Rent", amount: 2000000, isRecurring: true }
+      ]
+    };
+
+    const fundTransactions: FundTransaction[] = [
+      {
+        filePath: "t1.md",
+        type: "month_to_fund",
+        amount: 1000000, // -10,000 from Dec
+        month: "2026-12",
+        toFundId: "fnd_home",
+        toFundName: "New Home",
+        note: "Save",
+        createdAt: "2026-12-05T10:00:00.000Z"
+      },
+      {
+        filePath: "t2.md",
+        type: "fund_to_month",
+        amount: 300000, // +3,000 to Dec
+        month: "2026-12",
+        fromFundId: "fnd_home",
+        fromFundName: "New Home",
+        note: "Refund",
+        createdAt: "2026-12-06T10:00:00.000Z"
+      },
+      {
+        filePath: "t3.md",
+        type: "month_to_fund",
+        amount: 999900, // different month — ignored
+        month: "2026-11",
+        toFundId: "fnd_home",
+        toFundName: "New Home",
+        note: "Nov",
+        createdAt: "2026-11-20T10:00:00.000Z"
+      },
+      {
+        filePath: "t4.md",
+        type: "deposit", // direct deposit — ignored
+        amount: 500000,
+        toFundId: "fnd_home",
+        toFundName: "New Home",
+        note: "Cash",
+        createdAt: "2026-12-07T10:00:00.000Z"
+      },
+      {
+        filePath: "t5.md",
+        type: "fund_to_fund", // fund transfer — ignored
+        amount: 200000,
+        fromFundId: "fnd_home",
+        toFundId: "fnd_emer",
+        note: "Rebalance",
+        createdAt: "2026-12-08T10:00:00.000Z"
+      }
+    ];
+
+    const summary = computeMonthSummary(plan, [], fundTransactions);
+    expect(summary.fundTransfersIn).toBe(300000);
+    expect(summary.fundTransfersOut).toBe(1000000);
+    expect(summary.fundTransfersNet).toBe(-700000);
+    expect(summary.fundTransactions.map((t) => t.filePath)).toEqual(["t2.md", "t1.md"]);
+    // 50,000 + 5,000 + 3,000 - 10,000 = 48,000
+    expect(summary.totalIncome).toBe(4800000);
+    // 48,000 - 20,000 = 28,000
+    expect(summary.unallocated).toBe(2800000);
+  });
+});
+
+describe("getAllMonthExpensesSorted", () => {
+  it("maps pocket names, ignores orphaned expenses, and sorts newest-first", () => {
+    const plan: MonthlyPlan = {
+      month: "2026-12",
+      baseIncome: 5000000,
+      extraIncomes: [],
+      pockets: [
+        { id: "pkt_food", name: "Food", amount: 1000000, isRecurring: true },
+        { id: "pkt_travel", name: "Travel", amount: 500000, isRecurring: false }
+      ]
+    };
+    const expenses: ExpenseEntry[] = [
+      {
+        filePath: "a.md",
+        pocketId: "pkt_food",
+        amount: 10000,
+        category: "eat-outs",
+        note: "Breakfast",
+        createdAt: "2026-12-01T08:00:00.000Z"
+      },
+      {
+        filePath: "b.md",
+        pocketId: "pkt_travel",
+        amount: 25000,
+        note: "Taxi",
+        createdAt: "2026-12-01T10:00:00.000Z"
+      },
+      {
+        filePath: "c.md",
+        pocketId: "pkt_food",
+        amount: 20000,
+        note: "Lunch",
+        createdAt: "2026-12-01T10:00:00.000Z"
+      },
+      {
+        filePath: "orphan.md",
+        pocketId: "pkt_gone",
+        amount: 99999,
+        note: "Ignored",
+        createdAt: "2026-12-02T10:00:00.000Z"
+      }
+    ];
+
+    const result = getAllMonthExpensesSorted(plan, expenses);
+    expect(result.map((e) => e.filePath)).toEqual(["c.md", "b.md", "a.md"]);
+    expect(result.map((e) => e.pocketName)).toEqual(["Food", "Travel", "Food"]);
+    expect(result[2]?.category).toBe("eat-outs");
+  });
+
+  it("validates and labels expense categories", () => {
+    expect(isExpenseCategory("groceries")).toBe(true);
+    expect(isExpenseCategory("eat-outs")).toBe(true);
+    expect(isExpenseCategory("transport")).toBe(true);
+    expect(isExpenseCategory("medical")).toBe(true);
+    expect(isExpenseCategory("sadaqah")).toBe(true);
+    expect(isExpenseCategory("others")).toBe(true);
+    expect(isExpenseCategory("unknown")).toBe(false);
+
+    expect(getExpenseCategoryLabel("groceries")).toBe("Groceries");
+    expect(getExpenseCategoryLabel("eat-outs")).toBe("Eat-outs");
+    expect(getExpenseCategoryLabel("sadaqah")).toBe("Sadaqah");
+    expect(getExpenseCategoryLabel(undefined)).toBeNull();
   });
 });
 

@@ -70,12 +70,70 @@ export interface MonthlyPlan {
   pockets: Pocket[];
 }
 
+export const EXPENSE_CATEGORIES = [
+  { id: "groceries", label: "Groceries" },
+  { id: "eat-outs", label: "Eat-outs" },
+  { id: "transport", label: "Transport" },
+  { id: "medical", label: "Medical" },
+  { id: "sadaqah", label: "Sadaqah" },
+  { id: "others", label: "Others" }
+] as const;
+
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]["id"];
+
 export interface ExpenseEntry {
   filePath: string;
   pocketId: string;
   amount: MinorUnits;
+  category?: ExpenseCategory;
   note: string;
   createdAt: string;
+}
+
+export interface MonthExpenseItem extends ExpenseEntry {
+  pocketName: string;
+}
+
+export interface Fund {
+  id: string;
+  name: string;
+  target?: MinorUnits;
+}
+
+export interface FundsConfig {
+  funds: Fund[];
+}
+
+export type FundTransactionType =
+  | "month_to_fund"
+  | "fund_to_month"
+  | "fund_to_fund"
+  | "deposit"
+  | "withdraw";
+
+export interface FundTransaction {
+  filePath: string;
+  type: FundTransactionType;
+  amount: MinorUnits;
+  fromFundId?: string;
+  fromFundName?: string;
+  toFundId?: string;
+  toFundName?: string;
+  month?: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface FundSummary {
+  fund: Fund;
+  balance: MinorUnits;
+  transactionCount: number;
+  transactions: FundTransaction[];
+}
+
+export interface FundsOverviewSummary {
+  totalBalance: MinorUnits;
+  funds: FundSummary[];
 }
 
 export interface PocketSummary {
@@ -90,6 +148,10 @@ export interface MonthBudgetSummary {
   month: string;
   baseIncome: MinorUnits;
   extraIncomeTotal: MinorUnits;
+  fundTransfersIn: MinorUnits;
+  fundTransfersOut: MinorUnits;
+  fundTransfersNet: MinorUnits;
+  fundTransactions: FundTransaction[];
   totalIncome: MinorUnits;
   totalAllocated: MinorUnits;
   totalSpent: MinorUnits;

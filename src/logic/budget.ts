@@ -1,12 +1,17 @@
-import type {
-  ExpenseEntry,
-  MinorUnits,
-  MonthBudgetSummary,
-  MonthlyPlan,
-  PocketSummary,
-  RecurringConfig,
-  TimeFormat
+import {
+  EXPENSE_CATEGORIES,
+  type ExpenseCategory,
+  type ExpenseEntry,
+  type FundTransaction,
+  type MinorUnits,
+  type MonthBudgetSummary,
+  type MonthExpenseItem,
+  type MonthlyPlan,
+  type PocketSummary,
+  type RecurringConfig,
+  type TimeFormat
 } from "../types";
+import { filterFundTransactionsForMonth } from "./funds";
 
 export const MONTH_NAMES = [
   "January",
@@ -260,21 +265,35 @@ export function syncPlanRecurringFlags(
 
 /**
  * Computes all monthly summary metrics using integer minor units:
- * - `totalIncome = baseIncome + sum(extraIncomes)`
+ * - `fundTransfersNet = sum(fund_to_month) - sum(month_to_fund)` for `plan.month`
+ * - `totalIncome = baseIncome + sum(extraIncomes) + fundTransfersNet`
  * - `unallocated = totalIncome - sum(pocket.amount)`
  * - `pocket.remaining = pocket.amount - sum(pocket.expenses)`
  * - `totalRemaining = sum(pocket.remaining)` (excludes unallocated)
  */
 export function computeMonthSummary(
   plan: MonthlyPlan,
-  expenses: ExpenseEntry[]
+  expenses: ExpenseEntry[],
+  fundTransactions: FundTransaction[] = []
 ): MonthBudgetSummary {
   let extraIncomeTotal: MinorUnits = 0;
   for (const entry of plan.extraIncomes) {
     extraIncomeTotal += entry.amount;
   }
 
-  const totalIncome: MinorUnits = plan.baseIncome + extraIncomeTotal;
+  const monthFundTransactions = filterFundTransactionsForMonth(fundTransactions, plan.month);
+  let fundTransfersIn: MinorUnits = 0;
+  let fundTransfersOut: MinorUnits = 0;
+  for (const tx of monthFundTransactions) {
+    if (tx.type === "fund_to_month") {
+      fundTransfersIn += tx.amount;
+    } else if (tx.type === "month_to_fund") {
+      fundTransfersOut += tx.amount;
+    }
+  }
+  const fundTransfersNet: MinorUnits = fundTransfersIn - fundTransfersOut;
+
+  const totalIncome: MinorUnits = plan.baseIncome + extraIncomeTotal + fundTransfersNet;
 
   const grouped = new Map<string, ExpenseEntry[]>();
   for (const pocket of plan.pockets) {
@@ -326,6 +345,10 @@ export function computeMonthSummary(
     month: plan.month,
     baseIncome: plan.baseIncome,
     extraIncomeTotal,
+    fundTransfersIn,
+    fundTransfersOut,
+    fundTransfersNet,
+    fundTransactions: monthFundTransactions,
     totalIncome,
     totalAllocated,
     totalSpent,
@@ -333,6 +356,53 @@ export function computeMonthSummary(
     totalRemaining,
     pockets
   };
+}
+
+const EXPENSE_CATEGORY_LABELS = new Map<string, string>(
+  EXPENSE_CATEGORIES.map((item) => [item.id, item.label])
+);
+
+/** Returns true when `value` matches a supported expense category ID. */
+export function isExpenseCategory(value: string): value is ExpenseCategory {
+  return EXPENSE_CATEGORY_LABELS.has(value);
+}
+
+/** Returns the display label for an expense category, or null when unset. */
+export function getExpenseCategoryLabel(category?: ExpenseCategory): string | null {
+  if (!category) {
+    return null;
+  }
+  return EXPENSE_CATEGORY_LABELS.get(category) ?? null;
+}
+
+/**
+ * Returns all valid (non-orphaned) expenses in a month mapped with their pocket name,
+ * sorted newest-first by `createdAt` then `filePath`.
+ */
+export function getAllMonthExpensesSorted(
+  plan: MonthlyPlan,
+  expenses: ExpenseEntry[]
+): MonthExpenseItem[] {
+  const pocketNames = new Map<string, string>();
+  for (const pocket of plan.pockets) {
+    pocketNames.set(pocket.id, pocket.name);
+  }
+
+  const items: MonthExpenseItem[] = [];
+  for (const expense of expenses) {
+    const pocketName = pocketNames.get(expense.pocketId);
+    if (pocketName !== undefined) {
+      items.push({ ...expense, pocketName });
+    }
+  }
+
+  return items.sort((a, b) => {
+    const timeCmp = b.createdAt.localeCompare(a.createdAt);
+    if (timeCmp !== 0) {
+      return timeCmp;
+    }
+    return b.filePath.localeCompare(a.filePath);
+  });
 }
 
 /**

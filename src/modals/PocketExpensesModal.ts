@@ -1,5 +1,5 @@
 import { type App, Modal, Notice, setIcon } from "obsidian";
-import { formatLocalTime, groupByLocalDay } from "../logic/budget";
+import { formatLocalTime, getExpenseCategoryLabel, groupByLocalDay } from "../logic/budget";
 import { formatMoney } from "../logic/money";
 import { attachTwoTapConfirm } from "./confirmTap";
 import type { ExpenseEntry, MoneyFormatOptions, PocketSummary, TimeFormat } from "../types";
@@ -75,10 +75,18 @@ export class PocketExpensesModal extends Modal {
     const row = list.createDiv({ cls: "finplans-entry-row" });
     const info = row.createDiv({ cls: "finplans-entry-info" });
 
-    info.createSpan({
+    const topRow = info.createDiv({ cls: "finplans-entry-top" });
+    topRow.createSpan({
       cls: "finplans-entry-amount",
       text: formatMoney(item.amount, this.moneyFormat)
     });
+    const categoryLabel = getExpenseCategoryLabel(item.category);
+    if (categoryLabel) {
+      topRow.createSpan({
+        cls: "finplans-pill finplans-pill-category",
+        text: categoryLabel
+      });
+    }
 
     const metaParts: string[] = [];
     if (item.note) {

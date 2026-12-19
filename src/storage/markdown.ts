@@ -1,8 +1,12 @@
-import { formatLocalDateTime } from "../logic/budget";
+import { formatLocalDateTime, getExpenseCategoryLabel, isExpenseCategory } from "../logic/budget";
 import { formatMoney, fromMinorUnits, toMinorUnits } from "../logic/money";
 import type {
   ExpenseEntry,
   ExtraIncome,
+  Fund,
+  FundTransaction,
+  FundTransactionType,
+  FundsConfig,
   MinorUnits,
   MoneyFormatOptions,
   MonthlyPlan,
@@ -312,7 +316,14 @@ export function serializeExpenseMarkdown(
   const lines: string[] = [
     "---",
     `pocket_id: ${yamlQuote(expense.pocketId)}`,
-    `amount: ${fromMinorUnits(expense.amount)}`,
+    `amount: ${fromMinorUnits(expense.amount)}`
+  ];
+
+  if (expense.category) {
+    lines.push(`category: ${yamlQuote(expense.category)}`);
+  }
+
+  lines.push(
     `note: ${yamlQuote(expense.note)}`,
     `created_at: ${yamlQuote(expense.createdAt)}`,
     "---",
@@ -320,7 +331,12 @@ export function serializeExpenseMarkdown(
     `# Expense — ${formatMoney(expense.amount, moneyFormat)}`,
     "",
     `- Pocket: ${pocketName}`
-  ];
+  );
+
+  const categoryLabel = getExpenseCategoryLabel(expense.category);
+  if (categoryLabel) {
+    lines.push(`- Category: ${categoryLabel}`);
+  }
 
   if (expense.note.trim()) {
     lines.push(`- Note: ${expense.note.trim()}`);
@@ -361,13 +377,25 @@ export function parseExpenseMarkdown(
     ? parseYamlScalar(parsed.scalars.created_at)
     : "";
 
-  return {
+  const rawCategory = parsed.scalars.category !== undefined
+    ? parseYamlScalar(parsed.scalars.category)
+    : "";
+  const category = rawCategory && isExpenseCategory(rawCategory)
+    ? rawCategory
+    : undefined;
+
+  const entry: ExpenseEntry = {
     filePath,
     pocketId,
     amount,
     note,
     createdAt
   };
+  if (category) {
+    entry.category = category;
+  }
+
+  return entry;
 }
 
 /** Builds a collision-resistant local timestamp filename: `YYYY-MM-DD-HHmmss-<4charId>.md`. */
@@ -379,4 +407,243 @@ export function buildExpenseFilename(createdAt: Date, random4: string): string {
   const min = String(createdAt.getMinutes()).padStart(2, "0");
   const ss = String(createdAt.getSeconds()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd}-${hh}${min}${ss}-${random4}.md`;
+}
+
+/** Builds a collision-resistant local timestamp filename for a fund transaction note. */
+export function buildFundTransactionFilename(createdAt: Date, random4: string): string {
+  return buildExpenseFilename(createdAt, random4);
+}
+
+const VALID_FUND_TX_TYPES = new Set<string>([
+  "month_to_fund",
+  "fund_to_month",
+  "fund_to_fund",
+  "deposit",
+  "withdraw"
+]);
+
+function isFundTransactionType(value: string): value is FundTransactionType {
+  return VALID_FUND_TX_TYPES.has(value);
+}
+
+/** Serializes `funds/funds.md` with YAML frontmatter + readable Markdown body. */
+export function serializeFundsMarkdown(
+  config: FundsConfig,
+  moneyFormat: string | MoneyFormatOptions
+): string {
+  const lines: string[] = ["---"];
+
+  if (config.funds.length === 0) {
+    lines.push("funds: []");
+  } else {
+    lines.push("funds:");
+    for (const fund of config.funds) {
+      lines.push(`  - id: ${yamlQuote(fund.id)}`);
+      lines.push(`    name: ${yamlQuote(fund.name)}`);
+      if (fund.target !== undefined && fund.target > 0) {
+        lines.push(`    target: ${fromMinorUnits(fund.target)}`);
+      }
+    }
+  }
+
+  lines.push("---", "");
+  lines.push("# Funds", "");
+
+  if (config.funds.length === 0) {
+    lines.push("No funds configured.");
+  } else {
+    for (const fund of config.funds) {
+      if (fund.target !== undefined && fund.target > 0) {
+        lines.push(`- ${fund.name} (target: ${formatMoney(fund.target, moneyFormat)})`);
+      } else {
+        lines.push(`- ${fund.name}`);
+      }
+    }
+  }
+
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** Parses `funds/funds.md` from YAML frontmatter. */
+export function parseFundsMarkdown(content: string): FundsConfig {
+  const fm = extractFrontmatter(content);
+  if (fm === null) {
+    return { funds: [] };
+  }
+
+  const parsed = parseStructuredFrontmatter(fm);
+  const funds: Fund[] = [];
+
+  for (const rawItem of parsed.lists.funds ?? []) {
+    const id = parseYamlScalar(rawItem.id ?? "");
+    const name = parseYamlScalar(rawItem.name ?? "");
+    if (!id || !name) {
+      continue;
+    }
+
+    const fund: Fund = { id, name };
+    if (rawItem.target !== undefined) {
+      const target = parseYamlMinorUnits(rawItem.target, 0);
+      if (target > 0) {
+        fund.target = target;
+      }
+    }
+    funds.push(fund);
+  }
+
+  return { funds };
+}
+
+/** Serializes an individual fund transaction note (`funds/transactions/*.md`). */
+export function serializeFundTransactionMarkdown(
+  tx: Omit<FundTransaction, "filePath">,
+  moneyFormat: string | MoneyFormatOptions,
+  timeFormat: TimeFormat = "12h"
+): string {
+  const lines: string[] = [
+    "---",
+    `type: ${yamlQuote(tx.type)}`,
+    `amount: ${fromMinorUnits(tx.amount)}`
+  ];
+
+  if (tx.fromFundId) {
+    lines.push(`from_fund_id: ${yamlQuote(tx.fromFundId)}`);
+  }
+  if (tx.fromFundName) {
+    lines.push(`from_fund_name: ${yamlQuote(tx.fromFundName)}`);
+  }
+  if (tx.toFundId) {
+    lines.push(`to_fund_id: ${yamlQuote(tx.toFundId)}`);
+  }
+  if (tx.toFundName) {
+    lines.push(`to_fund_name: ${yamlQuote(tx.toFundName)}`);
+  }
+  if (tx.month) {
+    lines.push(`month: ${yamlQuote(tx.month)}`);
+  }
+
+  lines.push(`note: ${yamlQuote(tx.note)}`);
+  lines.push(`created_at: ${yamlQuote(tx.createdAt)}`);
+  lines.push("---", "");
+
+  const formattedAmount = formatMoney(tx.amount, moneyFormat);
+  if (tx.type === "deposit") {
+    lines.push(`# Fund deposit — ${formattedAmount}`, "");
+    lines.push("- Type: Deposit");
+    lines.push(`- To: ${tx.toFundName ?? tx.toFundId ?? "Fund"}`);
+  } else if (tx.type === "withdraw") {
+    lines.push(`# Fund withdrawal — ${formattedAmount}`, "");
+    lines.push("- Type: Withdrawal");
+    lines.push(`- From: ${tx.fromFundName ?? tx.fromFundId ?? "Fund"}`);
+  } else if (tx.type === "month_to_fund") {
+    lines.push(`# Fund transfer — ${formattedAmount}`, "");
+    lines.push("- Type: Month to fund");
+    lines.push(`- From: ${tx.month ?? "Month"}`);
+    lines.push(`- To: ${tx.toFundName ?? tx.toFundId ?? "Fund"}`);
+  } else if (tx.type === "fund_to_month") {
+    lines.push(`# Fund transfer — ${formattedAmount}`, "");
+    lines.push("- Type: Fund to month");
+    lines.push(`- From: ${tx.fromFundName ?? tx.fromFundId ?? "Fund"}`);
+    lines.push(`- To: ${tx.month ?? "Month"}`);
+  } else {
+    lines.push(`# Fund transfer — ${formattedAmount}`, "");
+    lines.push("- Type: Fund to fund");
+    lines.push(`- From: ${tx.fromFundName ?? tx.fromFundId ?? "Fund"}`);
+    lines.push(`- To: ${tx.toFundName ?? tx.toFundId ?? "Fund"}`);
+  }
+
+  if (tx.note.trim()) {
+    lines.push(`- Note: ${tx.note.trim()}`);
+  }
+  lines.push(`- Recorded: ${formatLocalDateTime(tx.createdAt, timeFormat)}`, "");
+
+  return lines.join("\n");
+}
+
+/** Parses an individual fund transaction note from YAML frontmatter. */
+export function parseFundTransactionMarkdown(
+  content: string,
+  filePath: string
+): FundTransaction | null {
+  const fm = extractFrontmatter(content);
+  if (fm === null) {
+    return null;
+  }
+
+  const parsed = parseStructuredFrontmatter(fm);
+  const rawType = parsed.scalars.type !== undefined
+    ? parseYamlScalar(parsed.scalars.type)
+    : "";
+  if (!isFundTransactionType(rawType) || parsed.scalars.amount === undefined) {
+    return null;
+  }
+
+  const amount = parseYamlMinorUnits(parsed.scalars.amount, Number.NaN);
+  if (Number.isNaN(amount) || amount <= 0) {
+    return null;
+  }
+
+  const fromFundId = parsed.scalars.from_fund_id !== undefined
+    ? parseYamlScalar(parsed.scalars.from_fund_id) || undefined
+    : undefined;
+  const fromFundName = parsed.scalars.from_fund_name !== undefined
+    ? parseYamlScalar(parsed.scalars.from_fund_name) || undefined
+    : undefined;
+  const toFundId = parsed.scalars.to_fund_id !== undefined
+    ? parseYamlScalar(parsed.scalars.to_fund_id) || undefined
+    : undefined;
+  const toFundName = parsed.scalars.to_fund_name !== undefined
+    ? parseYamlScalar(parsed.scalars.to_fund_name) || undefined
+    : undefined;
+  const month = parsed.scalars.month !== undefined
+    ? parseYamlScalar(parsed.scalars.month) || undefined
+    : undefined;
+  const note = parsed.scalars.note !== undefined
+    ? parseYamlScalar(parsed.scalars.note)
+    : "";
+  const createdAt = parsed.scalars.created_at !== undefined
+    ? parseYamlScalar(parsed.scalars.created_at)
+    : "";
+
+  if (rawType === "month_to_fund" && (!month || !toFundId)) {
+    return null;
+  }
+  if (rawType === "fund_to_month" && (!month || !fromFundId)) {
+    return null;
+  }
+  if (rawType === "fund_to_fund" && (!fromFundId || !toFundId || fromFundId === toFundId)) {
+    return null;
+  }
+  if (rawType === "deposit" && !toFundId) {
+    return null;
+  }
+  if (rawType === "withdraw" && !fromFundId) {
+    return null;
+  }
+
+  const tx: FundTransaction = {
+    filePath,
+    type: rawType,
+    amount,
+    note,
+    createdAt
+  };
+  if (fromFundId) {
+    tx.fromFundId = fromFundId;
+  }
+  if (fromFundName) {
+    tx.fromFundName = fromFundName;
+  }
+  if (toFundId) {
+    tx.toFundId = toFundId;
+  }
+  if (toFundName) {
+    tx.toFundName = toFundName;
+  }
+  if (month) {
+    tx.month = month;
+  }
+
+  return tx;
 }
