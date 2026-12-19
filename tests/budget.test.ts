@@ -3,9 +3,12 @@ import {
   buildMonthKey,
   classifyMonth,
   computeMonthSummary,
+  computeSpendProgress,
   createInitialPlanFromRecurring,
+  filterPocketSummaries,
   formatLocalDateTime,
   formatMonthLabel,
+  getAdjacentMonthKeys,
   getAllMonthExpensesSorted,
   getCurrentMonthKey,
   getDefaultNewMonthKey,
@@ -459,5 +462,139 @@ describe("syncPlanRecurringFlags", () => {
     const synced = syncPlanRecurringFlags(plan, recurring);
     expect(synced.changed).toBe(false);
     expect(synced.plan).toBe(plan);
+  });
+});
+
+describe("filterPocketSummaries", () => {
+  const plan: MonthlyPlan = {
+    month: "2026-12",
+    baseIncome: 10000000,
+    extraIncomes: [],
+    pockets: [
+      { id: "p_active_rec", name: "Groceries", amount: 500000, isRecurring: true },
+      { id: "p_active_one", name: "Travel", amount: 400000, isRecurring: false },
+      { id: "p_over_one", name: "Gadgets", amount: 1000000, isRecurring: false },
+      { id: "p_dep_rec", name: "Rent", amount: 1500000, isRecurring: true }
+    ]
+  };
+  const expenses: ExpenseEntry[] = [
+    {
+      filePath: "e1.md",
+      pocketId: "p_active_rec",
+      amount: 200000,
+      note: "",
+      createdAt: "2026-12-01T10:00:00Z"
+    },
+    {
+      filePath: "e2.md",
+      pocketId: "p_over_one",
+      amount: 1120000,
+      note: "",
+      createdAt: "2026-12-02T10:00:00Z"
+    },
+    {
+      filePath: "e3.md",
+      pocketId: "p_dep_rec",
+      amount: 1500000,
+      note: "",
+      createdAt: "2026-12-03T10:00:00Z"
+    }
+  ];
+  const { pockets } = computeMonthSummary(plan, expenses);
+
+  it("filters across all six supported modes while preserving order", () => {
+    expect(filterPocketSummaries(pockets, "all").map((p) => p.pocket.id)).toEqual([
+      "p_active_rec",
+      "p_active_one",
+      "p_over_one",
+      "p_dep_rec"
+    ]);
+    expect(filterPocketSummaries(pockets, "active").map((p) => p.pocket.id)).toEqual([
+      "p_active_rec",
+      "p_active_one"
+    ]);
+    expect(filterPocketSummaries(pockets, "overspent").map((p) => p.pocket.id)).toEqual([
+      "p_over_one"
+    ]);
+    expect(filterPocketSummaries(pockets, "depleted").map((p) => p.pocket.id)).toEqual([
+      "p_dep_rec"
+    ]);
+    expect(filterPocketSummaries(pockets, "recurring").map((p) => p.pocket.id)).toEqual([
+      "p_active_rec",
+      "p_dep_rec"
+    ]);
+    expect(filterPocketSummaries(pockets, "one-off").map((p) => p.pocket.id)).toEqual([
+      "p_active_one",
+      "p_over_one"
+    ]);
+  });
+});
+
+describe("getAdjacentMonthKeys", () => {
+  it("steps chronologically across deduplicated valid months", () => {
+    const months = ["2026-12", "2026-10", "invalid", "2026-11", "2026-12"];
+
+    expect(getAdjacentMonthKeys(months, "2026-10")).toEqual({
+      prev: null,
+      next: "2026-11"
+    });
+    expect(getAdjacentMonthKeys(months, "2026-11")).toEqual({
+      prev: "2026-10",
+      next: "2026-12"
+    });
+    expect(getAdjacentMonthKeys(months, "2026-12")).toEqual({
+      prev: "2026-11",
+      next: null
+    });
+  });
+
+  it("handles missing current month key cleanly", () => {
+    const months = ["2026-09", "2026-12"];
+    expect(getAdjacentMonthKeys(months, "2026-11")).toEqual({
+      prev: "2026-09",
+      next: "2026-12"
+    });
+    expect(getAdjacentMonthKeys([], "2026-11")).toEqual({
+      prev: null,
+      next: null
+    });
+  });
+});
+
+describe("computeSpendProgress", () => {
+  it("formats fractional and whole percentages and clamps progress bars", () => {
+    expect(computeSpendProgress(9355000, 10000000)).toEqual({
+      spentPercent: 93.6,
+      remainingPercentLabel: "6.5% left",
+      isOverspent: false
+    });
+    expect(computeSpendProgress(0, 1000000)).toEqual({
+      spentPercent: 0,
+      remainingPercentLabel: "100% left",
+      isOverspent: false
+    });
+    expect(computeSpendProgress(1000000, 1000000)).toEqual({
+      spentPercent: 100,
+      remainingPercentLabel: "0% left",
+      isOverspent: false
+    });
+    expect(computeSpendProgress(1120000, 1000000)).toEqual({
+      spentPercent: 100,
+      remainingPercentLabel: "12% over",
+      isOverspent: true
+    });
+  });
+
+  it("handles zero budget with and without spending", () => {
+    expect(computeSpendProgress(0, 0)).toEqual({
+      spentPercent: 0,
+      remainingPercentLabel: "0% left",
+      isOverspent: false
+    });
+    expect(computeSpendProgress(50000, 0)).toEqual({
+      spentPercent: 100,
+      remainingPercentLabel: "Over budget",
+      isOverspent: true
+    });
   });
 });

@@ -79,12 +79,13 @@ export class FundHistoryModal extends Modal {
 
     const balance = this.computeBalance();
     const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
-    metaRow.createSpan({
+    const metaInfo = metaRow.createDiv({ cls: "finplans-modal-meta-info" });
+    metaInfo.createSpan({
       cls: balance < 0 ? "finplans-modal-badge is-negative" : "finplans-modal-badge",
       text: `Balance: ${formatMoney(balance, this.moneyFormat)}`
     });
     if (this.summary.fund.target !== undefined && this.summary.fund.target > 0) {
-      metaRow.createSpan({
+      metaInfo.createSpan({
         cls: "finplans-modal-submeta",
         text: `Target: ${formatMoney(this.summary.fund.target, this.moneyFormat)}`
       });

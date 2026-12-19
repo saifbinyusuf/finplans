@@ -45,13 +45,14 @@ export class PocketExpensesModal extends Modal {
     const remaining = this.summary.pocket.amount - totalSpent;
 
     const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
-    metaRow.createSpan({
-      cls: "finplans-modal-submeta",
-      text: `Spent ${formatMoney(totalSpent, this.moneyFormat)} of ${formatMoney(this.summary.pocket.amount, this.moneyFormat)}`
-    });
-    metaRow.createSpan({
+    const metaInfo = metaRow.createDiv({ cls: "finplans-modal-meta-info" });
+    metaInfo.createSpan({
       cls: remaining < 0 ? "finplans-modal-badge is-negative" : "finplans-modal-badge",
       text: `Remaining: ${formatMoney(remaining, this.moneyFormat)}`
+    });
+    metaInfo.createSpan({
+      cls: "finplans-modal-submeta",
+      text: `Spent ${formatMoney(totalSpent, this.moneyFormat)} of ${formatMoney(this.summary.pocket.amount, this.moneyFormat)}`
     });
 
     if (this.expenses.length === 0) {

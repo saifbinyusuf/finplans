@@ -9,31 +9,87 @@ import type FinPlansPlugin from "./main";
 import type {
   CurrencyPosition,
   DecimalDisplay,
+  FinPlansSettings,
   NumberGrouping,
   TimeFormat
 } from "./types";
 
-const CURRENCY_POSITION_OPTIONS: Record<CurrencyPosition, string> = {
+export type FinPlansSettingKey = keyof FinPlansSettings;
+
+export const CURRENCY_POSITION_OPTIONS: Record<CurrencyPosition, string> = {
   prefix: "Prefix (৳500)",
   suffix: "Suffix (500 ৳)"
 };
 
-const NUMBER_GROUPING_OPTIONS: Record<NumberGrouping, string> = {
+export const NUMBER_GROUPING_OPTIONS: Record<NumberGrouping, string> = {
   standard: "Standard (100,000)",
   "south-asian": "South Asian (1,00,000)",
   none: "None (100000)"
 };
 
-const DECIMAL_DISPLAY_OPTIONS: Record<DecimalDisplay, string> = {
+export const DECIMAL_DISPLAY_OPTIONS: Record<DecimalDisplay, string> = {
   auto: "Auto (hide .00)",
   always: "Always show 2 decimals",
   none: "Whole numbers only"
 };
 
-const TIME_FORMAT_OPTIONS: Record<TimeFormat, string> = {
+export const TIME_FORMAT_OPTIONS: Record<TimeFormat, string> = {
   "12h": "12-hour (6:30 PM)",
   "24h": "24-hour (18:30)"
 };
+
+/** Validates and applies a single FinPlans setting value in place. Returns false if ignored. */
+export function applyFinPlansSetting(
+  settings: FinPlansSettings,
+  key: string,
+  value: unknown
+): boolean {
+  if (key === "rootFolder") {
+    const str = typeof value === "string" ? value.trim() : "";
+    settings.rootFolder = str ? normalizePath(str) : "FinPlans";
+    return true;
+  }
+  if (key === "currencySymbol") {
+    const str = typeof value === "string" ? value.trim() : "";
+    settings.currencySymbol = str || "৳";
+    return true;
+  }
+  if (key === "currencyPosition" && (value === "prefix" || value === "suffix")) {
+    settings.currencyPosition = value;
+    return true;
+  }
+  if (
+    key === "numberGrouping" &&
+    (value === "standard" || value === "south-asian" || value === "none")
+  ) {
+    settings.numberGrouping = value;
+    return true;
+  }
+  if (
+    key === "decimalDisplay" &&
+    (value === "auto" || value === "always" || value === "none")
+  ) {
+    settings.decimalDisplay = value;
+    return true;
+  }
+  if (key === "compactNumbers" && typeof value === "boolean") {
+    settings.compactNumbers = value;
+    return true;
+  }
+  if (key === "fadeEmptyPockets" && typeof value === "boolean") {
+    settings.fadeEmptyPockets = value;
+    return true;
+  }
+  if (key === "showProgressBars" && typeof value === "boolean") {
+    settings.showProgressBars = value;
+    return true;
+  }
+  if (key === "timeFormat" && (value === "12h" || value === "24h")) {
+    settings.timeFormat = value;
+    return true;
+  }
+  return false;
+}
 
 export class FinPlansSettingTab extends PluginSettingTab {
   constructor(app: App, private readonly plugin: FinPlansPlugin) {
@@ -176,33 +232,7 @@ export class FinPlansSettingTab extends PluginSettingTab {
   }
 
   async setControlValue(key: string, value: unknown): Promise<void> {
-    if (key === "rootFolder") {
-      const str = typeof value === "string" ? value.trim() : "";
-      this.plugin.settings.rootFolder = str ? normalizePath(str) : "FinPlans";
-    } else if (key === "currencySymbol") {
-      const str = typeof value === "string" ? value.trim() : "";
-      this.plugin.settings.currencySymbol = str || "৳";
-    } else if (key === "currencyPosition" && (value === "prefix" || value === "suffix")) {
-      this.plugin.settings.currencyPosition = value;
-    } else if (
-      key === "numberGrouping" &&
-      (value === "standard" || value === "south-asian" || value === "none")
-    ) {
-      this.plugin.settings.numberGrouping = value;
-    } else if (
-      key === "decimalDisplay" &&
-      (value === "auto" || value === "always" || value === "none")
-    ) {
-      this.plugin.settings.decimalDisplay = value;
-    } else if (key === "compactNumbers" && typeof value === "boolean") {
-      this.plugin.settings.compactNumbers = value;
-    } else if (key === "fadeEmptyPockets" && typeof value === "boolean") {
-      this.plugin.settings.fadeEmptyPockets = value;
-    } else if (key === "showProgressBars" && typeof value === "boolean") {
-      this.plugin.settings.showProgressBars = value;
-    } else if (key === "timeFormat" && (value === "12h" || value === "24h")) {
-      this.plugin.settings.timeFormat = value;
-    } else {
+    if (!applyFinPlansSetting(this.plugin.settings, key, value)) {
       return;
     }
 

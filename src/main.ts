@@ -1,6 +1,10 @@
 import { Plugin } from "obsidian";
 import { registerFinPlansIcons } from "./icons";
-import { FinPlansSettingTab } from "./settings";
+import {
+  FinPlansSettingTab,
+  type FinPlansSettingKey,
+  applyFinPlansSetting
+} from "./settings";
 import { VaultStore } from "./storage/vaultStore";
 import { DEFAULT_SETTINGS, type FinPlansSettings } from "./types";
 import { FinPlansView, VIEW_TYPE_FINPLANS } from "./views/FinPlansView";
@@ -17,7 +21,7 @@ export default class FinPlansPlugin extends Plugin {
 
     this.registerView(
       VIEW_TYPE_FINPLANS,
-      (leaf) => new FinPlansView(leaf, this.store)
+      (leaf) => new FinPlansView(leaf, this.store, (key, value) => this.updateSetting(key, value))
     );
 
     this.addRibbonIcon("wallet", "Open FinPlans", () => {
@@ -116,6 +120,13 @@ export default class FinPlansPlugin extends Plugin {
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
     this.refreshOpenViews("settings");
+  }
+
+  async updateSetting(key: FinPlansSettingKey, value: unknown): Promise<void> {
+    if (!applyFinPlansSetting(this.settings, key, value)) {
+      return;
+    }
+    await this.saveSettings();
   }
 
   async activateView(): Promise<void> {

@@ -90,11 +90,12 @@ export class IncomeActionModal extends Modal {
     const { plan, summary } = this.snapshot;
 
     const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
-    metaRow.createSpan({
+    const metaInfo = metaRow.createDiv({ cls: "finplans-modal-meta-info" });
+    metaInfo.createSpan({
       cls: "finplans-modal-badge",
       text: `Total: ${formatMoney(summary.totalIncome, this.moneyFormat)}`
     });
-    metaRow.createSpan({
+    metaInfo.createSpan({
       cls: "finplans-modal-submeta",
       text: `Base: ${formatMoney(plan.baseIncome, this.moneyFormat)}`
     });

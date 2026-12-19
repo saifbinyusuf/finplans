@@ -1,4 +1,67 @@
-/* FinPlans — Mobile-first styles using Obsidian CSS variables */
+/* FinPlans — Docked Bar + Quick Log (Obsidian theme-adaptive styles) */
+
+/* ==========================================================================
+   Design tokens (scoped to plugin pane & modals)
+   ========================================================================== */
+
+.finplans-container,
+.finplans-modal {
+  --finplans-max-width: 560px;
+  --finplans-radius-sm: 8px;
+  --finplans-radius-md: 12px;
+  --finplans-radius-lg: 16px;
+  --finplans-radius-xl: 20px;
+  --finplans-radius-pill: 9999px;
+
+  --finplans-canvas: var(--background-secondary);
+  --finplans-card-bg: var(--background-primary);
+  --finplans-surface-subtle: var(--background-secondary);
+  --finplans-border: var(--background-modifier-border);
+  --finplans-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --finplans-shadow-fab: 0 6px 18px rgba(0, 0, 0, 0.22);
+
+  --finplans-accent: var(--interactive-accent);
+  --finplans-accent-tint: var(--background-modifier-hover);
+  --finplans-accent-tint: color-mix(in oklab, var(--interactive-accent) 14%, transparent);
+  --finplans-accent-border: var(--interactive-accent);
+  --finplans-accent-border: color-mix(
+    in oklab,
+    var(--interactive-accent) 42%,
+    var(--background-modifier-border)
+  );
+  --finplans-progress-default: var(--interactive-accent);
+  --finplans-progress-default: color-mix(
+    in oklab,
+    var(--interactive-accent) 78%,
+    var(--finplans-card-bg)
+  );
+
+  --finplans-error: var(--text-error);
+  --finplans-error-tint: var(--background-modifier-error-hover, var(--background-secondary));
+  --finplans-error-tint: color-mix(in oklab, var(--text-error) 14%, transparent);
+
+  --finplans-success: var(--color-green, var(--interactive-accent));
+  --finplans-success-tint: var(--background-modifier-hover);
+  --finplans-success-tint: color-mix(in oklab, var(--finplans-success) 15%, transparent);
+
+  --finplans-upcoming-tint: var(--background-modifier-hover);
+  --finplans-upcoming-tint: color-mix(in oklab, var(--text-accent) 12%, transparent);
+
+  --finplans-transition: 120ms ease-out;
+}
+
+.theme-dark .finplans-container,
+.theme-dark .finplans-modal {
+  --finplans-canvas: var(--background-primary);
+  --finplans-card-bg: var(--background-secondary);
+  --finplans-surface-subtle: var(--background-primary-alt, var(--background-primary));
+  --finplans-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.26);
+  --finplans-shadow-fab: 0 8px 22px rgba(0, 0, 0, 0.42);
+}
+
+/* ==========================================================================
+   Pane shell, stage, scrolling & docked bottom bar
+   ========================================================================== */
 
 .finplans-container {
   position: relative;
@@ -7,10 +70,22 @@
   padding: 0;
   display: flex;
   flex-direction: column;
+  background: var(--finplans-canvas);
+  color: var(--text-normal);
 }
 
-.finplans-container * {
+.finplans-container *,
+.finplans-modal * {
   box-sizing: border-box;
+}
+
+.finplans-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .finplans-scroll {
@@ -24,35 +99,51 @@
 
 .finplans-root {
   width: 100%;
-  max-width: 680px;
+  max-width: var(--finplans-max-width);
   margin: 0 auto;
-  padding: var(--size-4-4) var(--size-4-4) calc(120px + env(safe-area-inset-bottom, 0px));
+  padding: 16px 16px 28px;
   display: flex;
   flex-direction: column;
-  gap: var(--size-4-4);
+  gap: 12px;
 }
 
-.finplans-root-form {
-  padding-bottom: calc(180px + env(safe-area-inset-bottom, 0px));
+.finplans-root-has-fab {
+  padding-bottom: 88px;
 }
 
-/* Floating "+" action bubble */
+.finplans-root-setup {
+  padding-bottom: 24px;
+}
+
+/* Floating + button scoped inside .finplans-stage */
 .finplans-container button.finplans-fab {
   position: absolute;
-  right: 20px;
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  right: max(16px, calc((100% - var(--finplans-max-width)) / 2 + 16px));
+  bottom: 16px;
   z-index: 20;
-  width: 56px;
-  height: 56px;
-  min-width: 56px;
-  min-height: 56px;
-  border-radius: 50%;
+  width: 52px;
+  height: 52px;
+  min-width: 52px;
+  min-height: 52px;
+  border-radius: var(--finplans-radius-pill);
   padding: 0;
+  border: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  box-shadow: var(--finplans-shadow-fab);
   cursor: pointer;
+  transition: transform var(--finplans-transition), filter var(--finplans-transition);
+}
+
+.finplans-container button.finplans-fab:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.finplans-container button.finplans-fab:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .finplans-fab svg {
@@ -60,25 +151,128 @@
   height: 24px;
 }
 
-body.is-mobile .finplans-container button.finplans-fab {
-  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+/* Docked 5-tab bottom navigation bar */
+.finplans-bottom-nav {
+  flex: 0 0 auto;
+  z-index: 30;
+  background: var(--finplans-card-bg);
+  border-top: 1px solid var(--finplans-border);
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
 }
 
-body.is-mobile .finplans-root {
-  padding-bottom: calc(180px + env(safe-area-inset-bottom, 0px));
+.finplans-bottom-nav-inner {
+  max-width: var(--finplans-max-width);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
 }
 
-body.is-mobile .finplans-root-form {
-  padding-bottom: 42vh;
+.finplans-container button.finplans-nav-item {
+  min-width: 0;
+  min-height: 48px;
+  height: auto;
+  padding: 4px 2px;
+  margin: 0;
+  border: none;
+  border-radius: var(--finplans-radius-md);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--finplans-transition);
 }
 
-/* Top bar & navigation */
-.finplans-topbar {
+.finplans-container button.finplans-nav-item:hover:not(:disabled) {
+  color: var(--text-normal);
+  background: transparent;
+}
+
+.finplans-container button.finplans-nav-item.is-active {
+  color: var(--finplans-accent);
+  font-weight: 600;
+}
+
+.finplans-nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 26px;
+  border-radius: var(--finplans-radius-pill);
+  transition: background-color var(--finplans-transition);
+}
+
+.finplans-nav-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.finplans-nav-item.is-active .finplans-nav-icon {
+  background: var(--finplans-accent-tint);
+}
+
+.finplans-nav-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   Headers, month stepper & filter pill
+   ========================================================================== */
+
+.finplans-month-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--size-4-2);
-  width: 100%;
+  gap: 8px;
+  min-width: 0;
+}
+
+.finplans-month-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-month-title {
+  margin: 0;
+  padding: 0 4px;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  line-height: 1.3;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.finplans-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.finplans-back-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -90,222 +284,470 @@ body.is-mobile .finplans-root-form {
   flex: 1;
 }
 
-.finplans-back-header {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  min-width: 0;
-  flex: 1;
-}
-
-.finplans-month-heading {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  min-width: 0;
-  flex: 1;
-}
-
-.finplans-month-title-icon {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  color: var(--text-muted);
-}
-
-.finplans-month-title-icon svg {
-  width: 18px;
-  height: 18px;
-}
-
-.finplans-month-title {
+.finplans-page-title {
   margin: 0;
-  min-width: 0;
-  flex: 1;
-  font-size: var(--font-ui-large);
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
   line-height: 1.25;
-  overflow-wrap: break-word;
   color: var(--text-normal);
-}
-
-.finplans-subtitle {
-  font-size: var(--font-ui-small);
-  color: var(--text-muted);
   overflow-wrap: break-word;
 }
 
-.finplans-nav-icons {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-1);
-  flex-shrink: 0;
+.finplans-page-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.35;
+  overflow-wrap: break-word;
 }
 
-.finplans-container button.finplans-icon-btn {
-  min-width: 44px;
-  min-height: 44px;
-  width: 44px;
-  height: 44px;
+.finplans-container button.finplans-circle-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
   padding: 0;
+  margin: 0;
+  border-radius: var(--finplans-radius-pill);
+  border: 1px solid var(--finplans-border);
+  background: var(--finplans-card-bg);
+  box-shadow: none;
+  color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-m);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--finplans-transition), border-color var(--finplans-transition), color var(--finplans-transition);
+}
+
+.finplans-container button.finplans-circle-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.finplans-container button.finplans-circle-btn:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.finplans-container button.finplans-circle-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.finplans-container button.finplans-filter-btn {
+  min-height: 34px;
+  height: auto;
+  padding: 6px 12px;
+  margin: 0;
+  border-radius: var(--finplans-radius-pill);
+  border: 1px solid var(--finplans-border);
+  background: var(--finplans-card-bg);
+  box-shadow: none;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--finplans-transition), border-color var(--finplans-transition), color var(--finplans-transition);
+}
+
+.finplans-container button.finplans-filter-btn:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.finplans-container button.finplans-filter-btn.is-active {
+  background: var(--finplans-accent-tint);
+  border-color: var(--finplans-accent-border);
+  color: var(--finplans-accent);
+}
+
+.finplans-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.finplans-btn-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Past / Upcoming month notice bar */
+.finplans-past-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--finplans-radius-md);
+  background: var(--finplans-card-bg);
+  border: 1px solid var(--finplans-accent-border);
+}
+
+.finplans-past-banner-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-normal);
+  min-width: 0;
+}
+
+.finplans-container button.finplans-chip-btn {
+  min-height: 32px;
+  height: auto;
+  padding: 5px 12px;
+  margin: 0;
+  border-radius: var(--finplans-radius-pill);
+  border: 1px solid var(--finplans-accent-border);
+  background: var(--finplans-accent-tint);
+  box-shadow: none;
+  color: var(--finplans-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.finplans-container button.finplans-chip-btn:hover:not(:disabled) {
+  border-color: var(--finplans-accent);
+}
+
+/* Generic icon buttons (used inside setup rows & modals) */
+.finplans-container button.finplans-icon-btn,
+.finplans-modal button.finplans-icon-btn {
+  min-width: 40px;
+  min-height: 40px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--finplans-radius-pill);
   background-color: transparent;
   box-shadow: none;
   color: var(--text-muted);
   border: 1px solid transparent;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--finplans-transition), color var(--finplans-transition);
 }
 
-.finplans-container button.finplans-icon-btn:hover,
-.finplans-container button.finplans-icon-btn:focus-visible {
+.finplans-container button.finplans-icon-btn:hover:not(:disabled),
+.finplans-modal button.finplans-icon-btn:hover:not(:disabled) {
   background-color: var(--background-modifier-hover);
   color: var(--text-normal);
 }
 
-.finplans-container button.finplans-danger-icon:hover,
-.finplans-container button.finplans-danger-icon:focus-visible {
-  color: var(--text-error);
-}
-
-/* Past month banner */
-.finplans-past-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--size-4-2);
-  padding: var(--size-4-3);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  border: 1px solid var(--interactive-accent);
-}
-
-.finplans-past-banner-text {
-  font-size: var(--font-ui-small);
-  font-weight: 600;
-  color: var(--text-normal);
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-
-.finplans-past-banner-actions {
-  display: flex;
-  gap: var(--size-4-2);
-  flex-wrap: wrap;
-}
-
-.finplans-chip-btn {
+.finplans-container button.finplans-circle-danger-btn,
+.finplans-modal button.finplans-circle-danger-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
   min-height: 36px;
-  height: auto;
-  white-space: normal;
-  line-height: 1.25;
-  max-width: 100%;
-  padding: 6px var(--size-4-3);
-  border-radius: var(--radius-s);
-  font-size: var(--font-ui-smaller);
+  padding: 0;
+  margin: 0;
+  border-radius: var(--finplans-radius-pill);
+  border: none;
+  background: var(--finplans-surface-subtle);
+  box-shadow: none;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   cursor: pointer;
+  transition: background-color var(--finplans-transition), color var(--finplans-transition);
 }
 
-/* Summary header cards */
-.finplans-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--size-4-2);
+.finplans-container button.finplans-circle-danger-btn svg,
+.finplans-modal button.finplans-circle-danger-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
-.finplans-summary-card {
+.finplans-container button.finplans-circle-danger-btn:hover:not(:disabled),
+.finplans-modal button.finplans-circle-danger-btn:hover:not(:disabled) {
+  background: var(--finplans-error-tint);
+  color: var(--finplans-error);
+}
+
+.finplans-container button.finplans-danger-icon:hover:not(:disabled),
+.finplans-modal button.finplans-danger-icon:hover:not(:disabled) {
+  color: var(--finplans-error);
+}
+
+/* Two-tap delete confirm armed state */
+.finplans-container button.finplans-danger-icon.is-armed,
+.finplans-modal button.finplans-danger-icon.is-armed {
+  width: auto;
+  min-width: 0;
+  padding: 0 12px;
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Summary section: Hero Remaining card + 2-column Income / Unallocated row
+   ========================================================================== */
+
+.finplans-summary-section {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  padding: var(--size-4-3);
-  min-width: 0;
-  min-height: 68px;
-  height: auto;
-  white-space: normal;
-  line-height: 1.3;
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-  text-align: left;
+  gap: 8px;
 }
 
-.finplans-summary-card-interactive {
-  cursor: pointer;
+.finplans-hero-card,
+.finplans-container button.finplans-hero-card {
   width: 100%;
   height: auto;
-  white-space: normal;
+  margin: 0;
+  padding: 16px;
+  border-radius: var(--finplans-radius-lg);
+  border: 1px solid var(--finplans-border);
+  background: var(--finplans-card-bg);
+  box-shadow: var(--finplans-shadow-card);
+  display: flex;
+  flex-direction: column;
   align-items: stretch;
+  gap: 12px;
+  text-align: left;
+  white-space: normal;
   font-family: inherit;
+  color: var(--text-normal);
 }
 
-.finplans-summary-card-interactive:hover,
-.finplans-summary-card-interactive:focus-visible {
-  border-color: var(--interactive-accent);
-  background: var(--background-modifier-hover);
+.finplans-container button.finplans-hero-card {
+  cursor: pointer;
+  transition: border-color var(--finplans-transition), background-color var(--finplans-transition);
 }
 
-.finplans-summary-label-row {
+.finplans-container button.finplans-hero-card:hover:not(:disabled) {
+  border-color: var(--finplans-accent-border);
+  background: var(--finplans-card-bg);
+}
+
+.finplans-hero-card-static.is-compact {
+  padding: 14px 16px;
+  gap: 6px;
+}
+
+.finplans-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.finplans-hero-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-card-label {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.finplans-hero-value-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.finplans-hero-value {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-normal);
+  overflow-wrap: anywhere;
+}
+
+.finplans-breakdown-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: var(--finplans-radius-pill);
+  background: var(--finplans-accent-tint);
+  color: var(--finplans-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.finplans-hero-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.finplans-hero-captions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  min-width: 0;
-}
-
-.finplans-summary-label {
-  font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
-  font-weight: 500;
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-
-.finplans-summary-label .label-short {
-  display: none;
-}
-
-.finplans-summary-edit-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-  color: var(--interactive-accent);
-}
-
-.finplans-summary-edit-icon svg {
-  width: 14px;
-  height: 14px;
-}
-
-.finplans-summary-value {
-  font-size: var(--font-ui-medium);
-  font-weight: 700;
-  color: var(--text-normal);
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  color: var(--text-muted);
 }
 
-/* Pocket cards */
+/* 2-column row: Income & Unallocated */
+.finplans-summary-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.finplans-container button.finplans-mini-card {
+  width: 100%;
+  height: auto;
+  min-height: 62px;
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--finplans-radius-lg);
+  border: 1px solid var(--finplans-border);
+  background: var(--finplans-card-bg);
+  box-shadow: var(--finplans-shadow-card);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  white-space: normal;
+  font-family: inherit;
+  color: var(--text-normal);
+  cursor: pointer;
+  transition: border-color var(--finplans-transition), background-color var(--finplans-transition);
+}
+
+.finplans-container button.finplans-mini-card:hover:not(:disabled) {
+  border-color: var(--finplans-accent-border);
+  background: var(--finplans-card-bg);
+}
+
+.finplans-mini-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-mini-content .finplans-card-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.finplans-mini-value {
+  font-size: clamp(13px, 3.8vw, 15px);
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text-normal);
+}
+
+.finplans-mini-value.is-muted {
+  color: var(--text-muted);
+}
+
+.finplans-mini-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--finplans-radius-pill);
+  background: var(--finplans-surface-subtle);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.finplans-mini-badge.is-accent {
+  background: var(--finplans-accent-tint);
+  color: var(--finplans-accent);
+}
+
+.finplans-mini-badge svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ==========================================================================
+   Pocket, Fund, Template & History cards
+   ========================================================================== */
+
+.finplans-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.finplans-section-label {
+  padding: 4px 2px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
 .finplans-pocket-list {
   display: flex;
   flex-direction: column;
-  gap: var(--size-4-2);
+  gap: 8px;
 }
 
 .finplans-pocket-card {
   display: flex;
   flex-direction: column;
-  gap: var(--size-4-2);
-  padding: var(--size-4-3) var(--size-4-4);
+  gap: 8px;
+  padding: 16px;
   min-width: 0;
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--finplans-radius-lg);
+  background: var(--finplans-card-bg);
+  border: 1px solid var(--finplans-border);
+  box-shadow: var(--finplans-shadow-card);
   cursor: pointer;
-  transition: border-color 120ms ease, opacity 120ms ease;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: border-color var(--finplans-transition), opacity var(--finplans-transition);
+}
+
+.finplans-pocket-card:hover {
+  border-color: var(--finplans-accent-border);
+}
+
+.finplans-pocket-card.is-overspent:hover {
+  border-color: var(--finplans-error);
 }
 
 .finplans-pocket-card.is-depleted {
@@ -317,140 +759,741 @@ body.is-mobile .finplans-root-form {
   opacity: 0.85;
 }
 
-.finplans-pocket-card:hover,
-.finplans-pocket-card:focus-visible {
-  border-color: var(--interactive-accent);
-}
-
-.finplans-pocket-top {
+.finplans-pocket-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--size-4-2);
+  gap: 12px;
   min-width: 0;
 }
 
-.finplans-pocket-name-wrap {
+.finplans-pocket-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-pocket-title-row {
   display: flex;
   align-items: center;
-  gap: var(--size-4-2);
+  gap: 6px;
+  min-width: 0;
+}
+
+.finplans-pocket-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  line-height: 1.3;
+  color: var(--text-normal);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.finplans-recurring-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.finplans-recurring-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.finplans-pocket-amount-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.finplans-pocket-remaining {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-normal);
+  overflow-wrap: anywhere;
+}
+
+.finplans-remaining-suffix {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: lowercase;
+}
+
+.finplans-container button.finplans-quick-add-btn {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  margin: 0;
+  border-radius: var(--finplans-radius-pill);
+  border: none;
+  background: var(--finplans-surface-subtle);
+  box-shadow: none;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--finplans-transition), color var(--finplans-transition);
+}
+
+.finplans-container button.finplans-quick-add-btn svg {
+  width: 19px;
+  height: 19px;
+}
+
+.finplans-container button.finplans-quick-add-btn:hover:not(:disabled) {
+  background: var(--finplans-accent-tint);
+  color: var(--finplans-accent);
+}
+
+.finplans-pocket-subtext {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Status & neutral pills */
+.finplans-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--finplans-radius-pill);
+  background: var(--finplans-surface-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.finplans-status-pill.is-error {
+  background: var(--finplans-error-tint);
+  color: var(--finplans-error);
+}
+
+.finplans-status-pill.is-accent {
+  background: var(--finplans-accent-tint);
+  color: var(--finplans-accent);
+}
+
+.finplans-status-pill.is-success {
+  background: var(--finplans-success-tint);
+  color: var(--finplans-success);
+}
+
+.finplans-status-pill.is-upcoming {
+  background: var(--finplans-upcoming-tint);
+  color: var(--text-accent);
+}
+
+.finplans-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--finplans-radius-pill);
+  background: var(--finplans-surface-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.finplans-pill-category {
+  background: transparent;
+  border: 1px solid var(--finplans-border);
+}
+
+/* Native <progress> bar (single pseudo-element rule per engine) */
+.finplans-progress {
+  width: 100%;
+  height: 6px;
+  border: 0 solid;
+  border-radius: var(--finplans-radius-pill);
+  overflow: clip;
+  appearance: none;
+  background: var(--background-modifier-border);
+}
+
+.finplans-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.finplans-progress::-webkit-progress-value {
+  background: var(--finplans-progress-fill, var(--finplans-progress-default));
+  border-radius: var(--finplans-radius-pill);
+}
+
+.finplans-progress::-moz-progress-bar {
+  background: var(--finplans-progress-fill, var(--finplans-progress-default));
+  border-radius: var(--finplans-radius-pill);
+}
+
+.finplans-progress.is-overspent {
+  --finplans-progress-fill: var(--finplans-error);
+}
+
+.finplans-progress.is-complete {
+  --finplans-progress-fill: var(--finplans-success);
+}
+
+.is-negative {
+  color: var(--finplans-error);
+}
+
+.is-positive {
+  color: var(--finplans-success);
+}
+
+/* Update pulse animation */
+@keyframes finplans-pulse {
+  0% {
+    box-shadow: 0 0 0 2px var(--finplans-accent);
+    border-color: var(--finplans-accent);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+.finplans-pocket-card.is-just-updated {
+  animation: finplans-pulse 600ms ease-out 1;
+}
+
+/* Template & History cards */
+.finplans-template-income-card .finplans-pocket-remaining {
+  font-size: 20px;
+}
+
+.finplans-template-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  min-height: 60px;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--finplans-radius-lg);
+  background: var(--finplans-card-bg);
+  border: 1px solid var(--finplans-border);
+  box-shadow: var(--finplans-shadow-card);
+  cursor: pointer;
+  transition: border-color var(--finplans-transition);
+}
+
+.finplans-template-card:hover {
+  border-color: var(--finplans-accent-border);
+}
+
+.finplans-template-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-template-amount {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.finplans-container button.finplans-history-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 16px;
+  height: auto;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border-radius: var(--finplans-radius-lg);
+  background: var(--finplans-card-bg);
+  border: 1px solid var(--finplans-border);
+  box-shadow: var(--finplans-shadow-card);
+  text-align: left;
+  white-space: normal;
+  font-family: inherit;
+  color: var(--text-normal);
+  cursor: pointer;
+  transition: border-color var(--finplans-transition);
+}
+
+.finplans-container button.finplans-history-card:hover:not(:disabled) {
+  border-color: var(--finplans-accent-border);
+  background: var(--finplans-card-bg);
+}
+
+.finplans-history-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.finplans-history-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-history-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.finplans-history-remaining {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   See expenses / Breakdown view
+   ========================================================================== */
+
+.finplans-filter-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.finplans-filter-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.finplans-container button.finplans-filter-chip {
+  min-height: 34px;
+  height: auto;
+  margin: 0;
+  padding: 6px 13px;
+  border-radius: var(--finplans-radius-pill);
+  border: 1px solid var(--finplans-border);
+  background: var(--finplans-card-bg);
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--finplans-transition), border-color var(--finplans-transition), color var(--finplans-transition);
+}
+
+.finplans-container button.finplans-filter-chip:hover:not(:disabled) {
+  border-color: var(--finplans-accent-border);
+  color: var(--text-normal);
+}
+
+.finplans-container button.finplans-filter-chip.is-active {
+  background: var(--finplans-accent-tint);
+  border-color: var(--finplans-accent-border);
+  color: var(--finplans-accent);
+}
+
+.finplans-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.finplans-day-heading {
+  padding: 6px 2px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.finplans-grouped-card {
+  border-radius: var(--finplans-radius-lg);
+  background: var(--finplans-card-bg);
+  border: 1px solid var(--finplans-border);
+  box-shadow: var(--finplans-shadow-card);
+  overflow: hidden;
+}
+
+.finplans-feed-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.finplans-feed-row:not(:last-child) {
+  border-bottom: 1px solid var(--finplans-border);
+}
+
+.finplans-entry-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.finplans-entry-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-entry-amount {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.finplans-entry-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   Month Setup view & sticky footer
+   ========================================================================== */
+
+.finplans-setup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  min-width: 0;
+  border-radius: var(--finplans-radius-lg);
+  background: var(--finplans-card-bg);
+  border: 1px solid var(--finplans-border);
+  box-shadow: var(--finplans-shadow-card);
+}
+
+.finplans-setup-pockets-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.finplans-container button.finplans-text-btn {
+  min-height: 34px;
+  height: auto;
+  padding: 4px 10px;
+  margin: 0;
+  border-radius: var(--finplans-radius-pill);
+  border: none;
+  background: var(--finplans-accent-tint);
+  box-shadow: none;
+  color: var(--finplans-accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.finplans-setup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.finplans-setup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+  border-radius: var(--finplans-radius-md);
+  background: var(--finplans-surface-subtle);
+  border: 1px solid var(--finplans-border);
+}
+
+.finplans-setup-row-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex-wrap: wrap;
   min-width: 0;
   flex: 1;
 }
 
-.finplans-pocket-name {
-  font-size: var(--font-ui-medium);
+.finplans-setup-row-name {
+  font-size: 14px;
   font-weight: 600;
-  color: var(--text-normal);
   min-width: 0;
   overflow-wrap: anywhere;
-  word-break: break-word;
 }
 
-.finplans-pill {
-  font-size: var(--font-ui-smaller);
-  padding: 2px 8px;
-  border-radius: var(--radius-s);
-  background: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
+.finplans-setup-row-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.finplans-duplicate-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--finplans-radius-md);
+  background: var(--finplans-error-tint);
+  border: 1px solid var(--finplans-error);
+}
+
+.finplans-duplicate-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--finplans-error);
+}
+
+.finplans-sticky-footer {
+  flex: 0 0 auto;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: var(--finplans-card-bg);
+  border-top: 1px solid var(--finplans-border);
+}
+
+.finplans-sticky-footer-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: var(--finplans-max-width);
+  margin: 0 auto;
+}
+
+.finplans-setup-preview {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.finplans-setup-preview-label {
+  font-size: 12px;
   color: var(--text-muted);
-  white-space: nowrap;
-  flex-shrink: 0;
 }
 
-.finplans-pocket-menu-btn {
-  margin: -6px -8px -6px 0;
-  flex-shrink: 0;
-}
-
-.finplans-pocket-remaining {
-  font-size: calc(var(--font-ui-large) * 1.15);
+.finplans-setup-preview-value {
+  font-size: 15px;
   font-weight: 700;
-  color: var(--text-normal);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
-  word-break: break-word;
 }
 
-.finplans-pocket-bottom {
+.finplans-sticky-footer-row .finplans-btn-primary {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 58%;
+}
+
+.finplans-sticky-footer.is-keyboard-open {
+  display: none;
+}
+
+/* ==========================================================================
+   In-view Settings cards & toggle switches
+   ========================================================================== */
+
+.finplans-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.finplans-settings-card {
+  border-radius: var(--finplans-radius-lg);
+  background: var(--finplans-card-bg);
+  border: 1px solid var(--finplans-border);
+  box-shadow: var(--finplans-shadow-card);
+  overflow: hidden;
+}
+
+.finplans-setting-row {
+  display: flex;
+  gap: 10px;
+  padding: 14px 16px;
+  min-width: 0;
+}
+
+.finplans-setting-row:not(:last-child) {
+  border-bottom: 1px solid var(--finplans-border);
+}
+
+.finplans-setting-row.is-stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.finplans-setting-row.is-inline {
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.finplans-setting-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-setting-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-normal);
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.finplans-setting-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* Accessible pill switch */
+.finplans-container input[type="checkbox"].finplans-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--finplans-radius-pill);
+  border: 1px solid var(--finplans-border);
+  background: var(--background-modifier-border);
+  cursor: pointer;
+  transition: background-color var(--finplans-transition), border-color var(--finplans-transition);
+}
+
+.finplans-container input[type="checkbox"].finplans-switch::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--finplans-radius-pill);
+  background: var(--finplans-card-bg);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform var(--finplans-transition);
+}
+
+.finplans-container input[type="checkbox"].finplans-switch:checked {
+  background: var(--finplans-accent);
+  border-color: var(--finplans-accent);
+}
+
+.finplans-container input[type="checkbox"].finplans-switch:checked::before {
+  transform: translateX(18px);
+}
+
+/* ==========================================================================
+   Shared forms, inputs, selects, buttons & empty states
+   ========================================================================== */
+
+.finplans-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.finplans-field {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
 }
 
-.finplans-pocket-subtext {
-  font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+.finplans-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-normal);
 }
 
-.finplans-progress {
+.finplans-month-picker-row {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 8px;
+}
+
+.finplans-container input.finplans-input,
+.finplans-modal input.finplans-input,
+.finplans-container select.finplans-select,
+.finplans-modal select.finplans-select {
+  min-height: 44px;
   width: 100%;
-  height: 6px;
-  border: none;
-  border-radius: 999px;
-  overflow: hidden;
-  appearance: none;
-  background-color: var(--background-modifier-border);
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: var(--finplans-radius-md);
+  border: 1px solid var(--finplans-border);
+  background: var(--finplans-card-bg);
+  color: var(--text-normal);
+  font-size: 14px;
 }
 
-.finplans-progress::-webkit-progress-bar {
-  background-color: var(--background-modifier-border);
-  border-radius: 999px;
+.finplans-container input.finplans-input:focus,
+.finplans-modal input.finplans-input:focus,
+.finplans-container select.finplans-select:focus,
+.finplans-modal select.finplans-select:focus {
+  border-color: var(--finplans-accent);
 }
 
-.finplans-progress::-webkit-progress-value {
-  background-color: var(--interactive-accent);
-  border-radius: 999px;
+.finplans-container input.finplans-input-lg,
+.finplans-modal input.finplans-input-lg {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.finplans-progress.is-overspent::-webkit-progress-value {
-  background-color: var(--text-error);
-}
-
-.finplans-progress::-moz-progress-bar {
-  background-color: var(--interactive-accent);
-  border-radius: 999px;
-}
-
-.finplans-progress.is-overspent::-moz-progress-bar {
-  background-color: var(--text-error);
-}
-
-.is-negative {
-  color: var(--text-error);
-}
-
-.is-positive {
-  color: var(--color-green, var(--interactive-accent));
-}
-
-.finplans-progress.is-complete::-webkit-progress-value {
-  background-color: var(--color-green, var(--interactive-accent));
-}
-
-.finplans-progress.is-complete::-moz-progress-bar {
-  background-color: var(--color-green, var(--interactive-accent));
-}
-
-.finplans-summary-cue-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-  color: var(--text-faint);
-}
-
-.finplans-summary-cue-icon svg {
-  width: 14px;
-  height: 14px;
-}
-
-/* Footer & buttons */
-.finplans-footer-actions {
-  padding-top: var(--size-4-1);
+.finplans-container input.finplans-input-compact {
+  width: 112px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  background: var(--finplans-card-bg);
 }
 
 .finplans-btn-primary,
@@ -461,209 +1504,321 @@ body.is-mobile .finplans-root-form {
   white-space: normal;
   line-height: 1.3;
   width: 100%;
-  padding: 10px var(--size-4-4);
-  font-size: var(--font-ui-medium);
+  padding: 10px 16px;
+  font-size: 14px;
   font-weight: 600;
-  border-radius: var(--radius-m);
+  border-radius: var(--finplans-radius-md);
   cursor: pointer;
 }
 
 .finplans-btn-compact {
-  min-height: 44px;
+  min-height: 40px;
   height: auto;
-  white-space: normal;
-  padding: 8px var(--size-4-4);
+  white-space: nowrap;
+  padding: 8px 16px;
+  font-size: 13px;
   font-weight: 600;
-  border-radius: var(--radius-m);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.finplans-text-btn {
-  min-height: 36px;
-  height: auto;
-  white-space: normal;
-  line-height: 1.25;
-  padding: 4px var(--size-4-2);
-  background: transparent;
-  color: var(--interactive-accent);
-  border: none;
-  font-weight: 600;
+  border-radius: var(--finplans-radius-pill);
   cursor: pointer;
 }
 
-/* Setup & recurring cards */
-.finplans-setup-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-4-3);
-  padding: var(--size-4-4);
-  min-width: 0;
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-}
-
-.finplans-setup-preview {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--size-4-2);
-  padding: var(--size-4-2) var(--size-4-3);
-  border-radius: var(--radius-s);
-  background: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
-}
-
-.finplans-setup-preview-label {
-  font-size: var(--font-ui-small);
+.finplans-hint {
+  font-size: 12px;
   color: var(--text-muted);
 }
 
-.finplans-setup-preview-value {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+.finplans-hint.is-negative {
+  color: var(--finplans-error);
 }
 
-.finplans-setup-pockets-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--size-4-2);
+.finplans-form-error {
+  font-size: 12px;
+  color: var(--finplans-error);
+  min-height: 1em;
 }
 
-.finplans-setup-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-4-2);
+.finplans-empty-state {
+  padding: 20px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+  border-radius: var(--finplans-radius-lg);
+  background: var(--finplans-card-bg);
+  border: 1px dashed var(--finplans-border);
 }
 
-.finplans-setup-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--size-4-2);
-  padding: var(--size-4-2) var(--size-4-3);
-  min-width: 0;
-  border-radius: var(--radius-s);
-  background: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
-}
-
-.finplans-setup-row-info {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  flex-wrap: wrap;
-  min-width: 0;
-  flex: 1;
-}
-
-.finplans-setup-row-name {
-  font-weight: 500;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.finplans-setup-row-controls {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-1);
-}
-
-.finplans-template-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--size-4-2);
-  padding: var(--size-4-3) var(--size-4-4);
-  min-height: 56px;
-  height: auto;
-  white-space: normal;
-  width: 100%;
-  min-width: 0;
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-  text-align: left;
-  cursor: pointer;
-}
-
-.finplans-history-card {
+.finplans-empty-action {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 6px;
-  padding: var(--size-4-3) var(--size-4-4);
-  min-height: 56px;
-  height: auto;
-  white-space: normal;
-  line-height: 1.35;
-  width: 100%;
-  min-width: 0;
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-  text-align: left;
-  cursor: pointer;
-}
-
-.finplans-template-row:hover,
-.finplans-history-card:hover {
-  border-color: var(--interactive-accent);
-}
-
-.finplans-pill-accent {
-  color: var(--interactive-accent);
-  border-color: var(--interactive-accent);
-}
-
-.finplans-pill-upcoming {
-  color: var(--text-accent);
-  border-color: var(--background-modifier-border-hover);
-}
-
-.finplans-history-top {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--size-4-2);
-  width: 100%;
-  min-width: 0;
+  gap: 10px;
 }
 
-.finplans-history-title-row {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  flex-wrap: wrap;
-  min-width: 0;
-  flex: 1;
+.finplans-loading {
+  padding: 36px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
-.finplans-history-remaining {
-  flex-shrink: 0;
-  text-align: right;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.is-hidden {
+  display: none;
 }
 
-/* Modals & keyboard-safe mobile positioning */
+/* ==========================================================================
+   Modals (unified surface, meta strip, segmented tabs & pills)
+   ========================================================================== */
+
+.finplans-modal {
+  border-radius: var(--finplans-radius-xl);
+}
+
 .finplans-modal .modal-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
   overflow-wrap: break-word;
 }
 
 .finplans-modal .modal-content {
   display: flex;
   flex-direction: column;
-  gap: var(--size-4-3);
+  gap: 12px;
   overflow-y: auto;
-  padding-bottom: var(--size-4-3);
+  padding-bottom: 12px;
+}
+
+.finplans-modal-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--finplans-radius-md);
+  background: var(--finplans-surface-subtle);
+  border: 1px solid var(--finplans-border);
+}
+
+.finplans-modal-meta-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-modal-badge {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-normal);
+}
+
+.finplans-modal-submeta {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.finplans-modal button.finplans-modal-more-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  background: var(--finplans-card-bg);
+  border: 1px solid var(--finplans-border);
+}
+
+.finplans-segmented {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--finplans-radius-md);
+  background: var(--finplans-surface-subtle);
+  border: 1px solid var(--finplans-border);
+}
+
+.finplans-segmented-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.finplans-modal button.finplans-segmented-btn {
+  min-height: 40px;
+  height: auto;
+  margin: 0;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 8px 6px;
+  text-align: center;
+  border: none;
+  border-radius: var(--finplans-radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--finplans-transition), color var(--finplans-transition);
+}
+
+.finplans-modal button.finplans-segmented-btn:hover:not(:disabled) {
+  color: var(--text-normal);
+}
+
+.finplans-modal button.finplans-segmented-btn.is-active {
+  background: var(--finplans-accent);
+  color: var(--text-on-accent);
+}
+
+.finplans-field-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.finplans-modal button.finplans-quick-fill-btn {
+  min-height: 30px;
+  height: auto;
+  margin: 0;
+  white-space: normal;
+  line-height: 1.25;
+  max-width: 100%;
+  text-align: left;
+  padding: 4px 10px;
+  border-radius: var(--finplans-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--finplans-accent);
+  background: var(--finplans-accent-tint);
+  border: 1px solid var(--finplans-accent-border);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.finplans-category-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.finplans-modal button.finplans-category-pill {
+  min-height: 34px;
+  height: auto;
+  margin: 0;
+  white-space: nowrap;
+  line-height: 1.2;
+  padding: 6px 12px;
+  border-radius: var(--finplans-radius-pill);
+  background: var(--finplans-surface-subtle);
+  border: 1px solid var(--finplans-border);
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--finplans-transition), border-color var(--finplans-transition), color var(--finplans-transition);
+}
+
+.finplans-modal button.finplans-category-pill:hover:not(:disabled) {
+  border-color: var(--finplans-accent-border);
+  color: var(--text-normal);
+}
+
+.finplans-modal button.finplans-category-pill.is-active {
+  background: var(--finplans-accent-tint);
+  border-color: var(--finplans-accent-border);
+  color: var(--finplans-accent);
+}
+
+.finplans-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.finplans-modal-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.finplans-modal-actions-split > button {
+  flex: 1;
+}
+
+.finplans-extra-list-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--finplans-border);
+}
+
+.finplans-section-subtitle {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.finplans-entry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.finplans-entry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--finplans-radius-md);
+  background: var(--finplans-surface-subtle);
+  border: 1px solid var(--finplans-border);
+}
+
+.finplans-confirm-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-normal);
+}
+
+/* ==========================================================================
+   Focus rings, mobile sizing, reduced motion & forced colors
+   ========================================================================== */
+
+.finplans-container :is(button, input, select, article[role="button"]):focus-visible,
+.finplans-modal :is(button, input, select):focus-visible {
+  outline: 2px solid var(--finplans-accent);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .finplans-container button.finplans-circle-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .finplans-container button.finplans-quick-add-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .finplans-container button.finplans-filter-btn {
+    min-height: 40px;
+  }
 }
 
 body.is-mobile .modal-container.finplans-modal-container {
@@ -678,285 +1833,17 @@ body.is-mobile .finplans-modal {
   flex-direction: column;
 }
 
-.finplans-month-picker-row {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: var(--size-4-2);
-}
-
-.finplans-select {
-  min-height: 44px;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  padding: 8px 10px;
-  border-radius: var(--radius-s);
-  font-size: var(--font-ui-medium);
-}
-
-.finplans-duplicate-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--size-4-2);
-  padding: var(--size-4-2) var(--size-4-3);
-  border-radius: var(--radius-s);
-  background: var(--background-primary);
-  border: 1px solid var(--text-error);
-}
-
-.finplans-duplicate-text {
-  font-size: var(--font-ui-small);
-  font-weight: 600;
-  color: var(--text-error);
-  overflow-wrap: break-word;
-}
-
-.finplans-field-header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--size-4-2);
-  flex-wrap: wrap;
-}
-
-.finplans-quick-fill-btn {
-  min-height: 32px;
-  height: auto;
-  white-space: normal;
-  line-height: 1.25;
-  max-width: 100%;
-  text-align: left;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: var(--font-ui-smaller);
-  font-weight: 600;
-  color: var(--interactive-accent);
-  background: var(--background-secondary);
-  border: 1px solid var(--interactive-accent);
-  cursor: pointer;
-}
-
-.finplans-quick-fill-btn:hover,
-.finplans-quick-fill-btn:focus-visible {
-  background: var(--background-modifier-hover);
-}
-
-.finplans-modal-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--size-4-2);
-}
-
-.finplans-modal-badge {
-  font-size: var(--font-ui-small);
-  font-weight: 600;
-}
-
-.finplans-modal-submeta {
-  font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
-}
-
-.finplans-segmented {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-}
-
-.finplans-segmented-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.finplans-segmented-btn {
-  min-height: 44px;
-  height: auto;
-  white-space: normal;
-  line-height: 1.25;
-  padding: 8px 6px;
-  text-align: center;
-  border: none;
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.finplans-segmented-btn.is-active {
-  background: var(--interactive-accent);
-  color: var(--text-on-accent);
-}
-
-.finplans-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-4-3);
-}
-
-.finplans-inline-form {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--size-4-2);
-  min-width: 0;
-}
-
-.finplans-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.finplans-field-grow {
-  flex: 1;
-  min-width: 0;
-}
-
-.finplans-label {
-  font-size: var(--font-ui-small);
-  font-weight: 600;
-  color: var(--text-normal);
-}
-
-.finplans-input {
-  min-height: 44px;
-  width: 100%;
-  padding: 8px 12px;
-  border-radius: var(--radius-s);
-  font-size: var(--font-ui-medium);
-}
-
-.finplans-input-lg {
-  font-size: var(--font-ui-large);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.finplans-input-compact {
-  width: 112px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.finplans-checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  min-height: 44px;
-  font-size: var(--font-ui-small);
-  cursor: pointer;
-}
-
-.finplans-hint {
-  font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
-}
-
-.finplans-form-error {
-  font-size: var(--font-ui-smaller);
-  color: var(--text-error);
-  min-height: 1em;
-}
-
-.finplans-modal-actions {
-  display: flex;
-  gap: var(--size-4-2);
-}
-
-.finplans-modal-actions-split > button {
-  flex: 1;
-}
-
-.finplans-extra-list-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-4-2);
-  padding-top: var(--size-4-2);
-  border-top: 1px solid var(--background-modifier-border);
-}
-
-.finplans-section-subtitle {
-  font-size: var(--font-ui-smaller);
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.finplans-entry-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-4-1);
-  max-height: 280px;
-  overflow-y: auto;
-}
-
-.finplans-entry-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--size-4-2);
-  padding: var(--size-4-2) var(--size-4-3);
-  border-radius: var(--radius-s);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-}
-
-.finplans-entry-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.finplans-entry-amount {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.finplans-entry-meta {
-  font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.finplans-empty-state {
-  padding: var(--size-4-4);
-  text-align: center;
-  font-size: var(--font-ui-small);
-  color: var(--text-muted);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  border: 1px dashed var(--background-modifier-border);
-}
-
-.finplans-confirm-text {
-  margin: 0;
-  line-height: 1.5;
-  color: var(--text-normal);
-}
-
 @media (max-width: 600px) {
-  .finplans-container button.finplans-fab {
-    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
-  }
-
   .finplans-root {
-    padding: var(--size-4-3) var(--size-4-3) calc(180px + env(safe-area-inset-bottom, 0px));
+    padding: 12px 12px 24px;
   }
 
-  .finplans-root-form {
-    padding-bottom: 42vh;
+  .finplans-root-has-fab {
+    padding-bottom: 84px;
+  }
+
+  .finplans-month-title {
+    font-size: 17px;
   }
 
   .modal-container.finplans-modal-container {
@@ -972,32 +1859,7 @@ body.is-mobile .finplans-modal {
   }
 }
 
-@media (max-width: 520px) {
-  .finplans-summary-grid {
-    gap: var(--size-4-1);
-  }
-
-  .finplans-summary-card {
-    padding: var(--size-4-2);
-    min-height: 64px;
-  }
-
-  .finplans-summary-label {
-    font-size: var(--font-ui-smaller);
-  }
-
-  .finplans-summary-value {
-    font-size: var(--font-ui-medium);
-  }
-
-  .finplans-summary-label .label-full {
-    display: none;
-  }
-
-  .finplans-summary-label .label-short {
-    display: inline;
-  }
-
+@media (max-width: 480px) {
   .finplans-setup-row {
     flex-direction: column;
     align-items: stretch;
@@ -1007,278 +1869,41 @@ body.is-mobile .finplans-modal {
     justify-content: space-between;
   }
 
-  .finplans-input-compact {
+  .finplans-container input.finplans-input-compact {
     flex: 1;
     width: auto;
   }
-}
-
-/* 0.2.5 polish */
-.is-hidden {
-  display: none;
-}
-
-.finplans-loading {
-  padding: var(--size-4-8) var(--size-4-4);
-  text-align: center;
-  color: var(--text-muted);
-}
-
-.finplans-recurring-icon {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  color: var(--text-faint);
-}
-
-.finplans-recurring-icon svg {
-  width: 14px;
-  height: 14px;
-}
-
-.finplans-row-chevron {
-  display: inline-flex;
-  color: var(--text-faint);
-}
-
-.finplans-day-heading {
-  padding: var(--size-4-2) 0 var(--size-4-1);
-  font-size: var(--font-ui-smaller);
-  font-weight: var(--font-semibold);
-  color: var(--text-muted);
-}
-
-.finplans-hint.is-negative {
-  color: var(--text-error);
-}
-
-/* Two-tap delete confirm */
-.finplans-container button.finplans-danger-icon.is-armed,
-.finplans-modal button.finplans-danger-icon.is-armed {
-  width: auto;
-  padding: 0 var(--size-4-3);
-  background: var(--background-modifier-error);
-  color: var(--text-on-accent);
-  font-size: var(--font-ui-small);
-}
-
-/* Pocket card: long-press friendly + update pulse */
-.finplans-pocket-card {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-@keyframes finplans-pulse {
-  0% {
-    box-shadow: 0 0 0 2px var(--interactive-accent);
-    border-color: var(--interactive-accent);
-  }
-  100% {
-    box-shadow: 0 0 0 2px transparent;
-  }
-}
-
-.finplans-pocket-card.is-just-updated {
-  animation: finplans-pulse 600ms ease-out 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .finplans-pocket-card.is-just-updated {
     animation: none;
   }
+
+  .finplans-container *,
+  .finplans-container *::before,
+  .finplans-modal * {
+    transition-duration: 0.01ms !important;
+  }
 }
 
-/* Setup: sticky footer outside the scroll area */
-.finplans-sticky-footer {
-  flex: 0 0 auto;
-  padding: var(--size-4-2) var(--size-4-4) calc(var(--size-4-2) + env(safe-area-inset-bottom, 0px));
-  background: var(--background-primary);
-  border-top: 1px solid var(--background-modifier-border);
-}
-
-.finplans-sticky-footer-row {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-3);
-  max-width: 680px;
-  margin: 0 auto;
-}
-
-.finplans-sticky-footer-row .finplans-setup-preview {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
-}
-
-.finplans-sticky-footer-row .finplans-btn-primary {
-  flex: 0 0 auto;
-  width: auto;
-  max-width: 55%;
-}
-
-.finplans-sticky-footer.is-keyboard-open {
-  display: none;
-}
-
-body:not(.is-mobile) .finplans-container .finplans-root.finplans-root-setup {
-  padding-bottom: var(--size-4-4);
-}
-
-/* Funds & See expenses views */
-.finplans-funds-summary-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--size-4-3) var(--size-4-4);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-}
-
-.finplans-funds-summary-value {
-  font-size: calc(var(--font-ui-large) * 1.2);
-  font-weight: 700;
-  color: var(--text-normal);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.finplans-expenses-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--size-4-2);
-  padding: var(--size-4-2) var(--size-4-3);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-}
-
-.finplans-expenses-summary-total {
-  font-size: var(--font-ui-medium);
-  font-weight: 700;
-  color: var(--text-normal);
-  font-variant-numeric: tabular-nums;
-}
-
-.finplans-expenses-summary-count {
-  font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
-}
-
-.finplans-filter-chips {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-
-.finplans-filter-chips::-webkit-scrollbar {
-  display: none;
-}
-
-.finplans-container button.finplans-filter-chip {
-  min-height: 36px;
-  height: auto;
-  white-space: nowrap;
-  flex-shrink: 0;
-  padding: 6px var(--size-4-3);
-  border-radius: 999px;
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.finplans-container button.finplans-filter-chip:hover,
-.finplans-container button.finplans-filter-chip:focus-visible {
-  border-color: var(--interactive-accent);
-  color: var(--text-normal);
-}
-
-.finplans-container button.finplans-filter-chip.is-active {
-  background: var(--interactive-accent);
-  border-color: var(--interactive-accent);
-  color: var(--text-on-accent);
-}
-
-.finplans-feed-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--size-4-1);
-}
-
-.finplans-entry-top {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  flex-wrap: wrap;
-}
-
-.finplans-pill-category {
-  background: transparent;
-  color: var(--text-muted);
-}
-
-.finplans-category-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.finplans-modal button.finplans-category-pill {
-  min-height: 36px;
-  height: auto;
-  white-space: nowrap;
-  line-height: 1.25;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-  box-shadow: none;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.finplans-modal button.finplans-category-pill:hover,
-.finplans-modal button.finplans-category-pill:focus-visible {
-  border-color: var(--interactive-accent);
-  color: var(--text-normal);
-}
-
-.finplans-modal button.finplans-category-pill.is-active {
-  background: var(--interactive-accent);
-  border-color: var(--interactive-accent);
-  color: var(--text-on-accent);
-}
-
-.finplans-empty-action {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--size-4-3);
-}
-
-@media (max-width: 420px) {
-  .finplans-nav-icons {
-    gap: 2px;
+@media (forced-colors: active) {
+  .finplans-hero-card,
+  .finplans-mini-card,
+  .finplans-pocket-card,
+  .finplans-template-card,
+  .finplans-history-card,
+  .finplans-settings-card,
+  .finplans-grouped-card,
+  .finplans-bottom-nav,
+  .finplans-progress {
+    border: 1px solid CanvasText;
   }
 
-  .finplans-container button.finplans-icon-btn {
-    min-width: 40px;
-    width: 40px;
+  .finplans-container button.finplans-nav-item.is-active .finplans-nav-icon,
+  .finplans-container button.finplans-filter-btn.is-active,
+  .finplans-container button.finplans-filter-chip.is-active,
+  .finplans-modal button.finplans-category-pill.is-active {
+    outline: 2px solid Highlight;
   }
 }

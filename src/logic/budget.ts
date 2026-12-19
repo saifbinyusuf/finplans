@@ -424,6 +424,129 @@ export function orderPocketSummaries(pockets: PocketSummary[]): PocketSummary[] 
   return [...active, ...depleted];
 }
 
+export type PocketFilter =
+  | "all"
+  | "active"
+  | "overspent"
+  | "depleted"
+  | "recurring"
+  | "one-off";
+
+export const POCKET_FILTER_OPTIONS: ReadonlyArray<{ id: PocketFilter; label: string }> = [
+  { id: "all", label: "All pockets" },
+  { id: "active", label: "Active" },
+  { id: "overspent", label: "Overspent" },
+  { id: "depleted", label: "Depleted" },
+  { id: "recurring", label: "Recurring" },
+  { id: "one-off", label: "One-off" }
+];
+
+/** Filters pocket summaries by status or recurring type while preserving order. */
+export function filterPocketSummaries(
+  pockets: PocketSummary[],
+  filter: PocketFilter
+): PocketSummary[] {
+  switch (filter) {
+    case "all":
+      return pockets;
+    case "active":
+      return pockets.filter((p) => p.remaining > 0);
+    case "overspent":
+      return pockets.filter((p) => p.remaining < 0);
+    case "depleted":
+      return pockets.filter((p) => p.remaining === 0);
+    case "recurring":
+      return pockets.filter((p) => p.pocket.isRecurring);
+    case "one-off":
+      return pockets.filter((p) => !p.pocket.isRecurring);
+  }
+}
+
+/**
+ * Returns the adjacent previous and next planned month keys relative to `currentMonthKey`,
+ * sorting valid month keys chronologically and deduplicating them.
+ */
+export function getAdjacentMonthKeys(
+  availableMonths: string[],
+  currentMonthKey: string
+): { prev: string | null; next: string | null } {
+  const sorted = Array.from(new Set(availableMonths.filter(isValidMonthKey))).sort((a, b) =>
+    a.localeCompare(b)
+  );
+  const idx = sorted.indexOf(currentMonthKey);
+  if (idx !== -1) {
+    return {
+      prev: sorted[idx - 1] ?? null,
+      next: sorted[idx + 1] ?? null
+    };
+  }
+
+  let prev: string | null = null;
+  let next: string | null = null;
+  for (const month of sorted) {
+    if (month < currentMonthKey) {
+      prev = month;
+    } else if (month > currentMonthKey && next === null) {
+      next = month;
+      break;
+    }
+  }
+  return { prev, next };
+}
+
+export interface SpendProgress {
+  spentPercent: number;
+  remainingPercentLabel: string;
+  isOverspent: boolean;
+}
+
+function formatPercent(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+/**
+ * Computes clamped spend progress percentage (0..100), overspent flag, and
+ * a compact remaining/over percentage caption (e.g. `"6.5% left"` or `"12% over"`).
+ */
+export function computeSpendProgress(
+  spent: MinorUnits,
+  budget: MinorUnits
+): SpendProgress {
+  if (budget <= 0) {
+    if (spent > 0) {
+      return {
+        spentPercent: 100,
+        remainingPercentLabel: "Over budget",
+        isOverspent: true
+      };
+    }
+    return {
+      spentPercent: 0,
+      remainingPercentLabel: "0% left",
+      isOverspent: false
+    };
+  }
+
+  if (spent > budget) {
+    const overPct = ((spent - budget) / budget) * 100;
+    return {
+      spentPercent: 100,
+      remainingPercentLabel: `${formatPercent(overPct)}% over`,
+      isOverspent: true
+    };
+  }
+
+  const clampedSpent = Math.max(0, spent);
+  const spentPercent = Math.min(100, Math.max(0, Math.round((clampedSpent / budget) * 1000) / 10));
+  const leftPct = Math.min(100, Math.max(0, ((budget - clampedSpent) / budget) * 100));
+  return {
+    spentPercent,
+    remainingPercentLabel: `${formatPercent(leftPct)}% left`,
+    isOverspent: false
+  };
+}
+
 /** Formats only the local time portion of an ISO timestamp (e.g. `3:05 PM` or `15:05`). */
 export function formatLocalTime(iso: string, timeFormat: TimeFormat = "12h"): string {
   const date = new Date(iso);

@@ -1,4 +1,4 @@
-import { type App, Modal, Notice } from "obsidian";
+import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import {
   EXPENSE_CATEGORIES,
@@ -18,6 +18,7 @@ export interface PocketActionCallbacks {
     category: ExpenseCategory
   ) => Promise<void>;
   onChangeSize: (newAmount: MinorUnits) => Promise<void>;
+  onOpenOptions?: (evt: MouseEvent, closeModal: () => void) => void;
 }
 
 /**
@@ -58,8 +59,9 @@ export class PocketActionModal extends Modal {
     contentEl.empty();
 
     const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
+    const metaInfo = metaRow.createDiv({ cls: "finplans-modal-meta-info" });
     const remainingText = formatMoney(this.summary.remaining, this.moneyFormat);
-    const remainingLabel = metaRow.createSpan({
+    const remainingLabel = metaInfo.createSpan({
       cls: this.summary.remaining < 0
         ? "finplans-modal-badge is-negative"
         : "finplans-modal-badge",
@@ -67,10 +69,25 @@ export class PocketActionModal extends Modal {
     });
     remainingLabel.setAttr("aria-live", "polite");
 
-    metaRow.createSpan({
+    metaInfo.createSpan({
       cls: "finplans-modal-submeta",
       text: `Budget: ${formatMoney(this.summary.pocket.amount, this.moneyFormat)}`
     });
+
+    if (this.callbacks.onOpenOptions) {
+      const onOpenOptions = this.callbacks.onOpenOptions;
+      const moreBtn = metaRow.createEl("button", {
+        cls: "finplans-icon-btn finplans-modal-more-btn",
+        attr: {
+          type: "button",
+          "aria-label": `Options for ${this.summary.pocket.name}`
+        }
+      });
+      setIcon(moreBtn, "more-vertical");
+      moreBtn.addEventListener("click", (evt) => {
+        onOpenOptions(evt, () => this.close());
+      });
+    }
 
     const segmented = contentEl.createDiv({ cls: "finplans-segmented" });
     const expenseTabBtn = segmented.createEl("button", {

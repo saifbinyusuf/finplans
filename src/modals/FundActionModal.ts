@@ -1,4 +1,4 @@
-import { type App, Modal, Notice } from "obsidian";
+import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatMonthLabel } from "../logic/budget";
 import { getDefaultFundTargetMonth } from "../logic/funds";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
@@ -13,6 +13,7 @@ export interface FundActionCallbacks {
   onMoveToFund: (targetFund: Fund, amount: MinorUnits, note: string) => Promise<void>;
   onDeposit: (amount: MinorUnits, note: string) => Promise<void>;
   onWithdraw: (amount: MinorUnits, note: string) => Promise<void>;
+  onOpenOptions?: (evt: MouseEvent, closeModal: () => void) => void;
 }
 
 /**
@@ -61,14 +62,30 @@ export class FundActionModal extends Modal {
     contentEl.empty();
 
     const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
-    metaRow.createSpan({
+    const metaInfo = metaRow.createDiv({ cls: "finplans-modal-meta-info" });
+    metaInfo.createSpan({
       cls: "finplans-modal-badge",
       text: `Balance: ${formatMoney(this.summary.balance, this.moneyFormat)}`
     });
     if (this.summary.fund.target !== undefined && this.summary.fund.target > 0) {
-      metaRow.createSpan({
+      metaInfo.createSpan({
         cls: "finplans-modal-submeta",
         text: `Target: ${formatMoney(this.summary.fund.target, this.moneyFormat)}`
+      });
+    }
+
+    if (this.callbacks.onOpenOptions) {
+      const onOpenOptions = this.callbacks.onOpenOptions;
+      const moreBtn = metaRow.createEl("button", {
+        cls: "finplans-icon-btn finplans-modal-more-btn",
+        attr: {
+          type: "button",
+          "aria-label": `Options for ${this.summary.fund.name}`
+        }
+      });
+      setIcon(moreBtn, "more-vertical");
+      moreBtn.addEventListener("click", (evt) => {
+        onOpenOptions(evt, () => this.close());
       });
     }
 
