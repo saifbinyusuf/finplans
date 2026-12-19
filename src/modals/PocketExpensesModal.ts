@@ -1,8 +1,16 @@
 import { type App, Modal, Notice, setIcon } from "obsidian";
-import { formatLocalTime, getExpenseCategoryLabel, groupByLocalDay } from "../logic/budget";
+import { formatLocalTime, groupByLocalDay } from "../logic/budget";
+import { resolveExpenseCategory } from "../logic/categories";
 import { formatMoney } from "../logic/money";
 import { attachTwoTapConfirm } from "./confirmTap";
-import type { ExpenseEntry, MoneyFormatOptions, PocketSummary, TimeFormat } from "../types";
+import {
+  DEFAULT_EXPENSE_CATEGORIES,
+  type ExpenseCategoryDef,
+  type ExpenseEntry,
+  type MoneyFormatOptions,
+  type PocketSummary,
+  type TimeFormat
+} from "../types";
 
 /**
  * Opened from the pocket 3-dots menu ("Manage expenses") to inspect
@@ -17,7 +25,8 @@ export class PocketExpensesModal extends Modal {
     private readonly summary: PocketSummary,
     private readonly moneyFormat: MoneyFormatOptions,
     private readonly timeFormat: TimeFormat,
-    private readonly onDeleteExpense: (filePath: string) => Promise<void>
+    private readonly onDeleteExpense: (filePath: string) => Promise<void>,
+    private readonly categories: ReadonlyArray<ExpenseCategoryDef> = DEFAULT_EXPENSE_CATEGORIES
   ) {
     super(app);
     this.expenses = [...summary.expenses];
@@ -81,13 +90,11 @@ export class PocketExpensesModal extends Modal {
       cls: "finplans-entry-amount",
       text: formatMoney(item.amount, this.moneyFormat)
     });
-    const categoryLabel = getExpenseCategoryLabel(item.category);
-    if (categoryLabel) {
-      topRow.createSpan({
-        cls: "finplans-pill finplans-pill-category",
-        text: categoryLabel
-      });
-    }
+    const resolvedCategory = resolveExpenseCategory(item, this.categories);
+    topRow.createSpan({
+      cls: "finplans-pill finplans-pill-category",
+      text: resolvedCategory.label
+    });
 
     const metaParts: string[] = [];
     if (item.note) {

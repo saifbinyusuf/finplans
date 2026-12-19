@@ -1,6 +1,4 @@
 import {
-  EXPENSE_CATEGORIES,
-  type ExpenseCategory,
   type ExpenseEntry,
   type FundTransaction,
   type MinorUnits,
@@ -12,6 +10,7 @@ import {
   type TimeFormat
 } from "../types";
 import { filterFundTransactionsForMonth } from "./funds";
+export { getExpenseCategoryLabel, isExpenseCategory } from "./categories";
 
 export const MONTH_NAMES = [
   "January",
@@ -356,23 +355,6 @@ export function computeMonthSummary(
     totalRemaining,
     pockets
   };
-}
-
-const EXPENSE_CATEGORY_LABELS = new Map<string, string>(
-  EXPENSE_CATEGORIES.map((item) => [item.id, item.label])
-);
-
-/** Returns true when `value` matches a supported expense category ID. */
-export function isExpenseCategory(value: string): value is ExpenseCategory {
-  return EXPENSE_CATEGORY_LABELS.has(value);
-}
-
-/** Returns the display label for an expense category, or null when unset. */
-export function getExpenseCategoryLabel(category?: ExpenseCategory): string | null {
-  if (!category) {
-    return null;
-  }
-  return EXPENSE_CATEGORY_LABELS.get(category) ?? null;
 }
 
 /**

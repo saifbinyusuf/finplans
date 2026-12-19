@@ -5,6 +5,27 @@ export type CurrencyPosition = "prefix" | "suffix";
 export type NumberGrouping = "standard" | "south-asian" | "none";
 export type DecimalDisplay = "auto" | "always" | "none";
 export type TimeFormat = "12h" | "24h";
+export type ExpenseMapView = "categories" | "pockets";
+
+export interface ExpenseCategoryDef {
+  id: string;
+  label: string;
+}
+
+export const OTHERS_CATEGORY_ID = "others";
+
+export const DEFAULT_EXPENSE_CATEGORIES: ReadonlyArray<ExpenseCategoryDef> = [
+  { id: "groceries", label: "Groceries" },
+  { id: "eat-outs", label: "Eat-outs" },
+  { id: "transport", label: "Transport" },
+  { id: "medical", label: "Medical" },
+  { id: "sadaqah", label: "Sadaqah" },
+  { id: OTHERS_CATEGORY_ID, label: "Others" }
+];
+
+export const EXPENSE_CATEGORIES = DEFAULT_EXPENSE_CATEGORIES;
+
+export type ExpenseCategory = string;
 
 export interface MoneyFormatOptions {
   currencySymbol: string;
@@ -24,6 +45,8 @@ export interface FinPlansSettings {
   fadeEmptyPockets: boolean;
   showProgressBars: boolean;
   timeFormat: TimeFormat;
+  expenseCategories: ExpenseCategoryDef[];
+  expenseMapView: ExpenseMapView;
 }
 
 export const DEFAULT_SETTINGS: FinPlansSettings = {
@@ -35,7 +58,9 @@ export const DEFAULT_SETTINGS: FinPlansSettings = {
   compactNumbers: false,
   fadeEmptyPockets: true,
   showProgressBars: true,
-  timeFormat: "12h"
+  timeFormat: "12h",
+  expenseCategories: DEFAULT_EXPENSE_CATEGORIES.map((item) => ({ ...item })),
+  expenseMapView: "categories"
 };
 
 export interface RecurringPocketTemplate {
@@ -69,17 +94,6 @@ export interface MonthlyPlan {
   extraIncomes: ExtraIncome[];
   pockets: Pocket[];
 }
-
-export const EXPENSE_CATEGORIES = [
-  { id: "groceries", label: "Groceries" },
-  { id: "eat-outs", label: "Eat-outs" },
-  { id: "transport", label: "Transport" },
-  { id: "medical", label: "Medical" },
-  { id: "sadaqah", label: "Sadaqah" },
-  { id: "others", label: "Others" }
-] as const;
-
-export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]["id"];
 
 export interface ExpenseEntry {
   filePath: string;

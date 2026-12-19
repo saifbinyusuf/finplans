@@ -343,7 +343,8 @@ export class VaultStore {
       payload,
       pocket.name,
       this.getMoneyFormatOptions(false),
-      this.getSettings().timeFormat
+      this.getSettings().timeFormat,
+      this.getSettings().expenseCategories
     );
 
     await this.app.vault.create(filePath, content);

@@ -1,17 +1,31 @@
 import {
   type App,
+  Notice,
   PluginSettingTab,
   Setting,
+  type SettingDefinition,
   type SettingDefinitionItem,
-  normalizePath
+  normalizePath,
+  requireApiVersion,
+  setIcon
 } from "obsidian";
+import {
+  addExpenseCategory,
+  areDefaultExpenseCategories,
+  createDefaultExpenseCategories,
+  deleteExpenseCategory,
+  normalizeExpenseCategories
+} from "./logic/categories";
 import type FinPlansPlugin from "./main";
-import type {
-  CurrencyPosition,
-  DecimalDisplay,
-  FinPlansSettings,
-  NumberGrouping,
-  TimeFormat
+import { attachTwoTapConfirm } from "./modals/confirmTap";
+import {
+  type CurrencyPosition,
+  type DecimalDisplay,
+  type ExpenseCategoryDef,
+  type FinPlansSettings,
+  type NumberGrouping,
+  OTHERS_CATEGORY_ID,
+  type TimeFormat
 } from "./types";
 
 export type FinPlansSettingKey = keyof FinPlansSettings;
@@ -86,6 +100,14 @@ export function applyFinPlansSetting(
   }
   if (key === "timeFormat" && (value === "12h" || value === "24h")) {
     settings.timeFormat = value;
+    return true;
+  }
+  if (key === "expenseCategories" && Array.isArray(value)) {
+    settings.expenseCategories = normalizeExpenseCategories(value);
+    return true;
+  }
+  if (key === "expenseMapView" && (value === "categories" || value === "pockets")) {
+    settings.expenseMapView = value;
     return true;
   }
   return false;
@@ -202,8 +224,134 @@ export class FinPlansSettingTab extends PluginSettingTab {
             }
           }
         ]
+      },
+      {
+        type: "group",
+        heading: "Expense categories",
+        items: this.buildCategoryDefinitionItems()
       }
     ];
+  }
+
+  private refreshDefinitionTab(): void {
+    if (requireApiVersion("1.13.0")) {
+      this.update();
+    }
+  }
+
+  private buildCategoryDefinitionItems(): SettingDefinition[] {
+    const categories = normalizeExpenseCategories(this.plugin.settings.expenseCategories);
+    const items: SettingDefinition[] = [
+      {
+        name: "Add category",
+        desc: "Expenses whose note matches a category name (case-insensitive) count in that category.",
+        searchable: true,
+        render: (setting) => {
+          this.mountAddCategoryControl(setting, () => {
+            this.refreshDefinitionTab();
+          });
+        }
+      }
+    ];
+
+    for (const category of categories) {
+      items.push({
+        name: category.label,
+        desc: category.id === OTHERS_CATEGORY_ID
+          ? "Default fallback category (cannot be deleted)."
+          : undefined,
+        searchable: true,
+        render: (setting) => {
+          this.mountCategoryRowControl(setting, category, () => {
+            this.refreshDefinitionTab();
+          });
+        }
+      });
+    }
+
+    items.push({
+      name: "Default categories",
+      desc: "Restore the built-in categories. Existing expense files are not modified.",
+      searchable: true,
+      render: (setting) => {
+        this.mountResetCategoriesControl(setting, categories, () => {
+          this.refreshDefinitionTab();
+        });
+      }
+    });
+
+    return items;
+  }
+
+  private mountAddCategoryControl(setting: Setting, onChanged: () => void): void {
+    let draft = "";
+    setting.addText((text) => {
+      text.setPlaceholder("Rent and bills").onChange((value) => {
+        draft = value;
+      });
+      text.inputEl.addEventListener("keydown", (evt) => {
+        if (evt.key === "Enter") {
+          evt.preventDefault();
+          submit();
+        }
+      });
+    });
+    const submit = (): void => {
+      const result = addExpenseCategory(this.plugin.settings.expenseCategories, draft);
+      if (result.error) {
+        new Notice(result.error);
+        return;
+      }
+      void this.plugin.updateSetting("expenseCategories", result.categories).then(() => {
+        onChanged();
+      });
+    };
+    setting.addButton((button) => {
+      button.setButtonText("Add").setCta().onClick(submit);
+    });
+  }
+
+  private mountCategoryRowControl(
+    setting: Setting,
+    category: ExpenseCategoryDef,
+    onChanged: () => void
+  ): void {
+    if (category.id === OTHERS_CATEGORY_ID) {
+      return;
+    }
+    const delBtn = setting.controlEl.createEl("button", {
+      cls: "finplans-plugin-setting-del",
+      attr: {
+        type: "button",
+        "aria-label": `Delete ${category.label}`
+      }
+    });
+    setIcon(delBtn, "trash-2");
+    attachTwoTapConfirm(delBtn, () => {
+      const next = deleteExpenseCategory(this.plugin.settings.expenseCategories, category.id);
+      void this.plugin.updateSetting("expenseCategories", next).then(() => {
+        onChanged();
+      });
+    });
+  }
+
+  private mountResetCategoriesControl(
+    setting: Setting,
+    categories: ReadonlyArray<ExpenseCategoryDef>,
+    onChanged: () => void
+  ): void {
+    setting.addButton((button) => {
+      button
+        .setButtonText("Reset defaults")
+        .setDisabled(areDefaultExpenseCategories(categories))
+        .onClick(() => {
+          void this.plugin
+            .updateSetting("expenseCategories", createDefaultExpenseCategories())
+            .then(() => {
+              onChanged();
+            });
+        });
+    });
   }
 
   getControlValue(key: string): unknown {
@@ -226,6 +374,10 @@ export class FinPlansSettingTab extends PluginSettingTab {
         return this.plugin.settings.showProgressBars;
       case "timeFormat":
         return this.plugin.settings.timeFormat;
+      case "expenseCategories":
+        return this.plugin.settings.expenseCategories;
+      case "expenseMapView":
+        return this.plugin.settings.expenseMapView;
       default:
         return undefined;
     }
@@ -354,5 +506,32 @@ export class FinPlansSettingTab extends PluginSettingTab {
             await this.setControlValue("timeFormat", value);
           });
       });
+
+    new Setting(containerEl).setName("Expense categories").setHeading();
+
+    const categories = normalizeExpenseCategories(this.plugin.settings.expenseCategories);
+    const addSetting = new Setting(containerEl)
+      .setName("Add category")
+      .setDesc("Expenses whose note matches a category name (case-insensitive) count in that category.");
+    this.mountAddCategoryControl(addSetting, () => {
+      this.display();
+    });
+
+    for (const category of categories) {
+      const catSetting = new Setting(containerEl).setName(category.label);
+      if (category.id === OTHERS_CATEGORY_ID) {
+        catSetting.setDesc("Default fallback category (cannot be deleted).");
+      }
+      this.mountCategoryRowControl(catSetting, category, () => {
+        this.display();
+      });
+    }
+
+    const resetSetting = new Setting(containerEl)
+      .setName("Default categories")
+      .setDesc("Restore the built-in categories. Existing expense files are not modified.");
+    this.mountResetCategoriesControl(resetSetting, categories, () => {
+      this.display();
+    });
   }
 }

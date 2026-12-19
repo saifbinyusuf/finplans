@@ -103,7 +103,7 @@ describe("expense markdown codec", () => {
     });
   });
 
-  it("omits category when unset and ignores unknown category values cleanly", () => {
+  it("omits category when unset and preserves custom category ids cleanly", () => {
     const uncategorized = {
       pocketId: "pkt_food",
       amount: 12000,
@@ -118,14 +118,22 @@ describe("expense markdown codec", () => {
       ...uncategorized
     });
 
-    const unknownCat =
-      "---\npocket_id: \"pkt_food\"\namount: 50\ncategory: \"invalid\"\nnote: \"Old\"\ncreated_at: \"2026-11-14T18:30:12.000Z\"\n---\n";
-    expect(parseExpenseMarkdown(unknownCat, "unknown.md")).toEqual({
-      filePath: "unknown.md",
+    const customExpense = {
       pocketId: "pkt_food",
       amount: 5000,
-      note: "Old",
+      category: "gifts-gadgets",
+      note: "Headphones",
       createdAt: "2026-11-14T18:30:12.000Z"
+    };
+    const customMd = serializeExpenseMarkdown(customExpense, "Food", "৳", "12h", [
+      { id: "gifts-gadgets", label: "Gifts & Gadgets" },
+      { id: "others", label: "Others" }
+    ]);
+    expect(customMd).toContain("category: \"gifts-gadgets\"");
+    expect(customMd).toContain("- Category: Gifts & Gadgets");
+    expect(parseExpenseMarkdown(customMd, "custom.md")).toEqual({
+      filePath: "custom.md",
+      ...customExpense
     });
   });
 

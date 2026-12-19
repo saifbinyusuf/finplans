@@ -1,5 +1,6 @@
-import { Plugin } from "obsidian";
+import { Plugin, type WorkspaceLeaf } from "obsidian";
 import { registerFinPlansIcons } from "./icons";
+import { normalizeExpenseCategories } from "./logic/categories";
 import {
   FinPlansSettingTab,
   type FinPlansSettingKey,
@@ -21,7 +22,10 @@ export default class FinPlansPlugin extends Plugin {
 
     this.registerView(
       VIEW_TYPE_FINPLANS,
-      (leaf) => new FinPlansView(leaf, this.store, (key, value) => this.updateSetting(key, value))
+      (leaf) =>
+        new FinPlansView(leaf, this.store, (key, value, excludeLeaf) =>
+          this.updateSetting(key, value, excludeLeaf)
+        )
     );
 
     this.addRibbonIcon("wallet", "Open FinPlans", () => {
@@ -113,20 +117,26 @@ export default class FinPlansPlugin extends Plugin {
         : DEFAULT_SETTINGS.showProgressBars,
       timeFormat: record.timeFormat === "12h" || record.timeFormat === "24h"
         ? record.timeFormat
-        : DEFAULT_SETTINGS.timeFormat
+        : DEFAULT_SETTINGS.timeFormat,
+      expenseCategories: normalizeExpenseCategories(record.expenseCategories),
+      expenseMapView: record.expenseMapView === "pockets" ? "pockets" : "categories"
     };
   }
 
-  async saveSettings(): Promise<void> {
+  async saveSettings(excludeLeaf?: WorkspaceLeaf): Promise<void> {
     await this.saveData(this.settings);
-    this.refreshOpenViews("settings");
+    this.refreshOpenViews("settings", excludeLeaf);
   }
 
-  async updateSetting(key: FinPlansSettingKey, value: unknown): Promise<void> {
+  async updateSetting(
+    key: FinPlansSettingKey,
+    value: unknown,
+    excludeLeaf?: WorkspaceLeaf
+  ): Promise<void> {
     if (!applyFinPlansSetting(this.settings, key, value)) {
       return;
     }
-    await this.saveSettings();
+    await this.saveSettings(excludeLeaf);
   }
 
   async activateView(): Promise<void> {
@@ -154,9 +164,15 @@ export default class FinPlansPlugin extends Plugin {
     }, 300);
   }
 
-  private refreshOpenViews(source: "external" | "settings" = "external"): void {
+  private refreshOpenViews(
+    source: "external" | "settings" = "external",
+    excludeLeaf?: WorkspaceLeaf
+  ): void {
     const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_FINPLANS);
     for (const leaf of leaves) {
+      if (leaf === excludeLeaf) {
+        continue;
+      }
       if (leaf.view instanceof FinPlansView) {
         void leaf.view.refresh(source);
       }

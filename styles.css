@@ -737,6 +737,237 @@ body.is-mobile .view-content.finplans-container {
   gap: 8px;
 }
 
+/* ==========================================================================
+   Expense map (proportional treemap, below the pocket cards)
+   ========================================================================== */
+
+.finplans-expense-map {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  min-width: 0;
+  border-radius: var(--finplans-radius-lg);
+  background: var(--finplans-card-bg);
+  border: 1px solid var(--finplans-border);
+  box-shadow: var(--finplans-shadow-card);
+}
+
+.finplans-expense-map-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.finplans-expense-map-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.finplans-container .finplans-expense-map-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.1px;
+  color: var(--text-normal);
+}
+
+.finplans-container .finplans-expense-map-meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.finplans-expense-map-toggle {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: var(--finplans-radius-pill);
+  background: var(--finplans-surface-subtle);
+  border: 1px solid var(--finplans-border);
+}
+
+.finplans-container button.finplans-expense-map-toggle-btn {
+  height: auto;
+  min-height: 28px;
+  margin: 0;
+  padding: 4px 10px;
+  border: none;
+  border-radius: var(--finplans-radius-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--finplans-transition),
+    color var(--finplans-transition),
+    box-shadow var(--finplans-transition);
+}
+
+.finplans-container button.finplans-expense-map-toggle-btn:hover:not(.is-active) {
+  color: var(--text-normal);
+}
+
+.finplans-container button.finplans-expense-map-toggle-btn.is-active {
+  background: var(--finplans-card-bg);
+  color: var(--text-normal);
+  box-shadow: var(--finplans-shadow-card);
+}
+
+.finplans-container button.finplans-expense-map-toggle-btn:focus-visible {
+  outline: 2px solid var(--finplans-accent);
+  outline-offset: 1px;
+}
+
+/* The box is inset by half the tile gap so tiles keep an even 6px gutter. */
+.finplans-treemap {
+  position: relative;
+  height: 246px;
+  margin: -3px;
+}
+
+.finplans-treemap-cell {
+  position: absolute;
+  left: var(--tile-x);
+  top: var(--tile-y);
+  width: var(--tile-w);
+  height: var(--tile-h);
+  padding: 3px;
+  min-width: 0;
+}
+
+.finplans-treemap-tile {
+  --tile-bg: var(--interactive-accent);
+  --tile-fg: var(--text-on-accent);
+
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  overflow: hidden;
+  border-radius: var(--finplans-radius-md);
+  background: var(--tile-bg);
+  color: var(--tile-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.finplans-treemap-tile.is-lg,
+.finplans-treemap-tile.is-md {
+  padding: 12px;
+}
+
+.finplans-treemap-tile.is-xs {
+  padding: 0;
+}
+
+.finplans-treemap-tile.is-sm.is-wide {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.finplans-treemap-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  opacity: 0.92;
+}
+
+.finplans-treemap-figures {
+  min-width: 0;
+}
+
+.finplans-treemap-percent {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.finplans-treemap-tile.is-md .finplans-treemap-percent {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  letter-spacing: -0.2px;
+}
+
+.finplans-treemap-tile.is-lg .finplans-treemap-percent {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: -0.3px;
+}
+
+.finplans-treemap-amount {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  opacity: 0.88;
+}
+
+/* Tones follow the mockup: accent, soft accent, amber, error tint, success tint, neutral. */
+.finplans-treemap-tile.tone-0 {
+  --tile-bg: var(--interactive-accent);
+  --tile-fg: var(--text-on-accent);
+}
+
+.finplans-treemap-tile.tone-1 {
+  --tile-bg: color-mix(in oklab, var(--interactive-accent) 62%, var(--finplans-card-bg));
+  --tile-fg: var(--text-on-accent);
+}
+
+.finplans-treemap-tile.tone-2 {
+  --tile-bg: var(--color-orange, #d97706);
+  --tile-fg: #fff;
+}
+
+.finplans-treemap-tile.tone-3 {
+  --tile-bg: var(--finplans-error-tint);
+  --tile-fg: var(--text-error);
+}
+
+.finplans-treemap-tile.tone-4 {
+  --tile-bg: var(--finplans-success-tint);
+  --tile-fg: var(--finplans-success);
+}
+
+.finplans-treemap-tile.tone-other {
+  --tile-bg: var(--background-modifier-border);
+  --tile-fg: var(--text-normal);
+}
+
+@media (forced-colors: active) {
+  .finplans-treemap-tile {
+    border: 1px solid CanvasText;
+  }
+}
+
 .finplans-pocket-card {
   display: flex;
   flex-direction: column;
@@ -1399,6 +1630,100 @@ body.is-mobile .view-content.finplans-container {
   line-height: 1.4;
 }
 
+/* Expense categories management inside FinPlans Settings */
+.finplans-category-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.finplans-category-add-row .finplans-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.finplans-container button.finplans-category-add-btn {
+  flex-shrink: 0;
+  min-height: 44px;
+  height: auto;
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: var(--finplans-radius-md);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.finplans-category-setting-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.finplans-category-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 0;
+}
+
+.finplans-category-setting-row:not(:last-child) {
+  border-bottom: 1px solid var(--finplans-border);
+}
+
+.finplans-category-setting-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-normal);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two-tap delete button inside Obsidian's native plugin Settings modal */
+button.finplans-plugin-setting-del {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  box-shadow: none;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+button.finplans-plugin-setting-del svg {
+  width: 16px;
+  height: 16px;
+}
+
+button.finplans-plugin-setting-del:hover:not(:disabled) {
+  color: var(--text-error);
+  border-color: var(--text-error);
+}
+
+button.finplans-plugin-setting-del.is-armed {
+  width: auto;
+  min-width: 0;
+  padding: 0 12px;
+  border-color: var(--background-modifier-error);
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* Accessible pill switch */
 .finplans-container input[type="checkbox"].finplans-switch {
   appearance: none;
@@ -1903,6 +2228,7 @@ body.is-mobile .view-content.finplans-container {
   .finplans-container button.finplans-nav-item.is-active .finplans-nav-icon,
   .finplans-container button.finplans-filter-btn.is-active,
   .finplans-container button.finplans-filter-chip.is-active,
+  .finplans-container button.finplans-expense-map-toggle-btn.is-active,
   .finplans-modal button.finplans-category-pill.is-active {
     outline: 2px solid Highlight;
   }

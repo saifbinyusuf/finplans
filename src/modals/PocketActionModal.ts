@@ -1,11 +1,14 @@
 import { attachKeyboardAwareLayout } from "./keyboardLayout";
 import { type App, Modal, Notice, setIcon } from "obsidian";
+import { findCategoryByNote } from "../logic/categories";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import {
-  EXPENSE_CATEGORIES,
+  DEFAULT_EXPENSE_CATEGORIES,
   type ExpenseCategory,
+  type ExpenseCategoryDef,
   type MinorUnits,
   type MoneyFormatOptions,
+  OTHERS_CATEGORY_ID,
   type PocketSummary
 } from "../types";
 import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
@@ -31,7 +34,8 @@ export class PocketActionModal extends Modal {
   private activeTab: PocketActionTab = "expense";
   private isSubmitting = false;
   private draftAmount = "";
-  private draftCategory: ExpenseCategory = "others";
+  private draftCategory: ExpenseCategory = OTHERS_CATEGORY_ID;
+  private categoryManuallyPicked = false;
   private draftNote = "";
   private draftSize: string | null = null;
   private stopKeyboardWatch: (() => void) | null = null;
@@ -40,7 +44,8 @@ export class PocketActionModal extends Modal {
     app: App,
     private readonly summary: PocketSummary,
     private readonly moneyFormat: MoneyFormatOptions,
-    private readonly callbacks: PocketActionCallbacks
+    private readonly callbacks: PocketActionCallbacks,
+    private readonly categories: ReadonlyArray<ExpenseCategoryDef> = DEFAULT_EXPENSE_CATEGORIES
   ) {
     super(app);
   }
@@ -207,7 +212,7 @@ export class PocketActionModal extends Modal {
         pill.el.setAttr("aria-pressed", active ? "true" : "false");
       }
     };
-    for (const cat of EXPENSE_CATEGORIES) {
+    for (const cat of this.categories) {
       const btn = pillsGroup.createEl("button", {
         cls: "finplans-category-pill",
         text: cat.label,
@@ -220,6 +225,7 @@ export class PocketActionModal extends Modal {
         btn.addClass("is-active");
       }
       btn.addEventListener("click", () => {
+        this.categoryManuallyPicked = true;
         if (this.draftCategory !== cat.id) {
           this.draftCategory = cat.id;
           syncCategoryPills();
@@ -245,6 +251,14 @@ export class PocketActionModal extends Modal {
     noteInput.value = this.draftNote;
     noteInput.addEventListener("input", () => {
       this.draftNote = noteInput.value;
+      if (!this.categoryManuallyPicked) {
+        const matched = findCategoryByNote(noteInput.value, this.categories);
+        const nextCategory = matched ? matched.id : OTHERS_CATEGORY_ID;
+        if (nextCategory !== this.draftCategory) {
+          this.draftCategory = nextCategory;
+          syncCategoryPills();
+        }
+      }
     });
     attachKeyboardSafeFocus(noteInput, noteField);
 

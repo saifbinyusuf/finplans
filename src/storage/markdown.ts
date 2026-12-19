@@ -1,19 +1,22 @@
-import { formatLocalDateTime, getExpenseCategoryLabel, isExpenseCategory } from "../logic/budget";
+import { formatLocalDateTime } from "../logic/budget";
+import { getExpenseCategoryLabel } from "../logic/categories";
 import { formatMoney, fromMinorUnits, toMinorUnits } from "../logic/money";
-import type {
-  ExpenseEntry,
-  ExtraIncome,
-  Fund,
-  FundTransaction,
-  FundTransactionType,
-  FundsConfig,
-  MinorUnits,
-  MoneyFormatOptions,
-  MonthlyPlan,
-  Pocket,
-  RecurringConfig,
-  RecurringPocketTemplate,
-  TimeFormat
+import {
+  DEFAULT_EXPENSE_CATEGORIES,
+  type ExpenseCategoryDef,
+  type ExpenseEntry,
+  type ExtraIncome,
+  type Fund,
+  type FundTransaction,
+  type FundTransactionType,
+  type FundsConfig,
+  type MinorUnits,
+  type MoneyFormatOptions,
+  type MonthlyPlan,
+  type Pocket,
+  type RecurringConfig,
+  type RecurringPocketTemplate,
+  type TimeFormat
 } from "../types";
 
 function yamlQuote(value: string): string {
@@ -311,16 +314,18 @@ export function serializeExpenseMarkdown(
   expense: Omit<ExpenseEntry, "filePath">,
   pocketName: string,
   moneyFormat: string | MoneyFormatOptions,
-  timeFormat: TimeFormat = "12h"
+  timeFormat: TimeFormat = "12h",
+  categories: ReadonlyArray<ExpenseCategoryDef> = DEFAULT_EXPENSE_CATEGORIES
 ): string {
+  const trimmedCategory = expense.category?.trim() || "";
   const lines: string[] = [
     "---",
     `pocket_id: ${yamlQuote(expense.pocketId)}`,
     `amount: ${fromMinorUnits(expense.amount)}`
   ];
 
-  if (expense.category) {
-    lines.push(`category: ${yamlQuote(expense.category)}`);
+  if (trimmedCategory) {
+    lines.push(`category: ${yamlQuote(trimmedCategory)}`);
   }
 
   lines.push(
@@ -333,7 +338,9 @@ export function serializeExpenseMarkdown(
     `- Pocket: ${pocketName}`
   );
 
-  const categoryLabel = getExpenseCategoryLabel(expense.category);
+  const categoryLabel = trimmedCategory
+    ? getExpenseCategoryLabel(trimmedCategory, categories) ?? trimmedCategory
+    : null;
   if (categoryLabel) {
     lines.push(`- Category: ${categoryLabel}`);
   }
@@ -380,9 +387,7 @@ export function parseExpenseMarkdown(
   const rawCategory = parsed.scalars.category !== undefined
     ? parseYamlScalar(parsed.scalars.category)
     : "";
-  const category = rawCategory && isExpenseCategory(rawCategory)
-    ? rawCategory
-    : undefined;
+  const category = rawCategory.trim() || undefined;
 
   const entry: ExpenseEntry = {
     filePath,
