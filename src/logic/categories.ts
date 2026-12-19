@@ -9,13 +9,25 @@ import type { TreemapInput } from "./treemap";
 
 const OTHERS_FALLBACK: ExpenseCategoryDef = { id: OTHERS_CATEGORY_ID, label: "Others" };
 
+export const MAX_CATEGORY_LABEL_LENGTH = 40;
+
 /** Returns a fresh cloned copy of the built-in default expense categories. */
 export function createDefaultExpenseCategories(): ExpenseCategoryDef[] {
   return DEFAULT_EXPENSE_CATEGORIES.map((item) => ({ ...item }));
 }
 
 function normalizeLabelWhitespace(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
+  return value.normalize("NFC").replace(/\s+/g, " ").trim();
+}
+
+/** Deterministic 32-bit FNV-1a hash shortened to 4 base-36 characters. */
+function shortHash(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36).padStart(4, "0").slice(-4);
 }
 
 /**
@@ -38,7 +50,7 @@ export function normalizeExpenseCategories(raw: unknown): ExpenseCategoryDef[] {
       continue;
     }
     const record = item as { id?: unknown; label?: unknown };
-    const id = typeof record.id === "string" ? record.id.trim() : "";
+    const id = typeof record.id === "string" ? record.id.normalize("NFC").trim() : "";
     const label = typeof record.label === "string" ? normalizeLabelWhitespace(record.label) : "";
     if (!id || !label) {
       continue;
@@ -57,18 +69,27 @@ export function normalizeExpenseCategories(raw: unknown): ExpenseCategoryDef[] {
   return result;
 }
 
-/** Converts a display label into a unique lowercase slug ID (avoiding `others`). */
+/**
+ * Converts a display label into a stable, collision-safe lowercase slug ID (avoiding `others`).
+ * Lossy labels (punctuation/symbols dropped or reserved `others`) append a deterministic short hash
+ * so distinct names like "A & B" and "A / B" never silently share an ID after delete/re-add.
+ */
 export function slugifyCategoryId(label: string, existingIds?: Iterable<string>): string {
-  let base = label
-    .trim()
-    .toLowerCase()
+  const normalized = normalizeLabelWhitespace(label).toLowerCase();
+  const rawSlug = normalized
     .replace(/\s+/g, "-")
     .replace(/[^\p{L}\p{M}\p{N}-]+/gu, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
 
-  if (!base || base === OTHERS_CATEGORY_ID) {
-    base = "category";
+  const lossless =
+    rawSlug.length > 0 &&
+    rawSlug !== OTHERS_CATEGORY_ID &&
+    normalized.replace(/\s+/g, "-") === rawSlug;
+
+  let base = rawSlug && rawSlug !== OTHERS_CATEGORY_ID ? rawSlug : "category";
+  if (!lossless) {
+    base = `${base}-${shortHash(normalized)}`;
   }
 
   if (!existingIds) {
@@ -77,7 +98,7 @@ export function slugifyCategoryId(label: string, existingIds?: Iterable<string>)
 
   const taken = new Set<string>();
   for (const id of existingIds) {
-    taken.add(id.trim().toLowerCase());
+    taken.add(id.normalize("NFC").trim().toLowerCase());
   }
 
   if (!taken.has(base)) {
@@ -123,10 +144,10 @@ export function resolveExpenseCategory(
     ...OTHERS_FALLBACK
   };
 
-  const explicitId = expense.category?.trim();
+  const explicitId = expense.category?.normalize("NFC").trim();
   if (explicitId && explicitId.toLowerCase() !== OTHERS_CATEGORY_ID) {
     const explicitKey = explicitId.toLowerCase();
-    const active = categories.find((cat) => cat.id.toLowerCase() === explicitKey);
+    const active = categories.find((cat) => cat.id.normalize("NFC").toLowerCase() === explicitKey);
     if (active) {
       return active;
     }
@@ -150,6 +171,12 @@ export function addExpenseCategory(
   if (!label) {
     return { categories: normalized, error: "Enter a category name." };
   }
+  if (label.length > MAX_CATEGORY_LABEL_LENGTH) {
+    return {
+      categories: normalized,
+      error: `Category name must be ${MAX_CATEGORY_LABEL_LENGTH} characters or fewer.`
+    };
+  }
 
   const labelKey = label.toLowerCase();
   if (normalized.some((cat) => cat.label.toLowerCase() === labelKey)) {
@@ -172,11 +199,11 @@ export function deleteExpenseCategory(
   id: string
 ): ExpenseCategoryDef[] {
   const normalized = normalizeExpenseCategories(categories);
-  const target = id.trim().toLowerCase();
+  const target = id.normalize("NFC").trim().toLowerCase();
   if (!target || target === OTHERS_CATEGORY_ID) {
     return normalized;
   }
-  return normalized.filter((cat) => cat.id.toLowerCase() !== target);
+  return normalized.filter((cat) => cat.id.normalize("NFC").toLowerCase() !== target);
 }
 
 /** Returns true when `categories` exactly matches the built-in default order, IDs, and labels. */
@@ -201,11 +228,11 @@ export function isExpenseCategory(
   value: string,
   categories: ReadonlyArray<ExpenseCategoryDef> = DEFAULT_EXPENSE_CATEGORIES
 ): boolean {
-  const needle = value.trim().toLowerCase();
+  const needle = value.normalize("NFC").trim().toLowerCase();
   if (!needle) {
     return false;
   }
-  return categories.some((cat) => cat.id.toLowerCase() === needle);
+  return categories.some((cat) => cat.id.normalize("NFC").toLowerCase() === needle);
 }
 
 /** Returns the display label for an expense category ID, or null when unset/not found. */
@@ -216,24 +243,21 @@ export function getExpenseCategoryLabel(
   if (!category) {
     return null;
   }
-  const needle = category.trim().toLowerCase();
+  const needle = category.normalize("NFC").trim().toLowerCase();
   if (!needle) {
     return null;
   }
-  const found = categories.find((cat) => cat.id.toLowerCase() === needle);
+  const found = categories.find((cat) => cat.id.normalize("NFC").toLowerCase() === needle);
   return found ? found.label : null;
 }
 
-/** Aggregates expenses into integer minor-unit totals keyed by resolved category. */
+/** Aggregates expenses into net integer minor-unit totals keyed by resolved category. */
 export function aggregateExpensesByCategory(
   expenses: ReadonlyArray<Pick<ExpenseEntry, "amount" | "category" | "note">>,
   categories: ReadonlyArray<ExpenseCategoryDef>
 ): TreemapInput[] {
   const totals = new Map<string, { name: string; value: MinorUnits }>();
   for (const expense of expenses) {
-    if (expense.amount <= 0) {
-      continue;
-    }
     const resolved = resolveExpenseCategory(expense, categories);
     const existing = totals.get(resolved.id);
     if (existing) {

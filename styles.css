@@ -755,6 +755,7 @@ body.is-mobile .view-content.finplans-container {
 
 .finplans-expense-map-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -765,6 +766,7 @@ body.is-mobile .view-content.finplans-container {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 1 1 130px;
   min-width: 0;
 }
 
@@ -779,6 +781,9 @@ body.is-mobile .view-content.finplans-container {
 
 .finplans-container .finplans-expense-map-meta {
   margin: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   line-height: 16px;
   color: var(--text-muted);
@@ -850,35 +855,63 @@ body.is-mobile .view-content.finplans-container {
   min-width: 0;
 }
 
-.finplans-treemap-tile {
+.finplans-container button.finplans-treemap-tile {
   --tile-bg: var(--interactive-accent);
   --tile-fg: var(--text-on-accent);
 
   width: 100%;
   height: 100%;
   min-width: 0;
-  padding: 8px;
+  margin: 0;
+  padding: 5px 7px;
+  border: none;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 4px;
+  gap: 2px;
   overflow: hidden;
   border-radius: var(--finplans-radius-md);
   background: var(--tile-bg);
   color: var(--tile-fg);
+  font-family: inherit;
+  text-align: left;
+  white-space: normal;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
 
-.finplans-treemap-tile.is-lg,
-.finplans-treemap-tile.is-md {
+.finplans-container button.finplans-treemap-tile:hover {
+  background: var(--tile-bg);
+  color: var(--tile-fg);
+}
+
+.finplans-container button.finplans-treemap-tile:focus-visible {
+  outline: 2px solid var(--text-normal);
+  outline-offset: -2px;
+}
+
+.finplans-container button.finplans-treemap-tile.is-selected {
+  outline: 2px solid var(--text-normal);
+  outline-offset: -2px;
+}
+
+.finplans-container button.finplans-treemap-tile.is-lg {
   padding: 12px;
+  gap: 4px;
 }
 
-.finplans-treemap-tile.is-xs {
+.finplans-container button.finplans-treemap-tile.is-md {
+  padding: 8px 10px;
+  gap: 2px;
+}
+
+.finplans-container button.finplans-treemap-tile.is-xs {
   padding: 0;
 }
 
-.finplans-treemap-tile.is-sm.is-wide {
+.finplans-container button.finplans-treemap-tile.is-sm.is-wide {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
@@ -889,29 +922,44 @@ body.is-mobile .view-content.finplans-container {
 .finplans-treemap-name {
   display: block;
   max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
+  line-height: 15px;
+  opacity: 0.96;
+}
+
+.finplans-treemap-tile.is-lg .finplans-treemap-name,
+.finplans-treemap-tile.is-md .finplans-treemap-name {
+  font-size: 12px;
   line-height: 16px;
-  opacity: 0.92;
+}
+
+.finplans-treemap-tile.is-wide .finplans-treemap-name {
+  flex: 1;
 }
 
 .finplans-treemap-figures {
   min-width: 0;
 }
 
+.finplans-treemap-tile.is-wide .finplans-treemap-figures {
+  flex-shrink: 0;
+}
+
 .finplans-treemap-percent {
   font-size: 13px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 17px;
 }
 
 .finplans-treemap-tile.is-md .finplans-treemap-percent {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 24px;
+  line-height: 20px;
   letter-spacing: -0.2px;
 }
 
@@ -928,22 +976,43 @@ body.is-mobile .view-content.finplans-container {
   white-space: nowrap;
   font-size: 12px;
   line-height: 16px;
-  opacity: 0.88;
+  opacity: 0.94;
 }
 
-/* Tones follow the mockup: accent, soft accent, amber, error tint, success tint, neutral. */
+.finplans-treemap-detail {
+  padding: 6px 10px;
+  border-radius: var(--finplans-radius-sm);
+  background: var(--finplans-surface-subtle);
+  border: 1px solid var(--finplans-border);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.finplans-treemap-detail.is-empty {
+  display: none;
+}
+
+/* Tones follow the mockup with WCAG AA contrast across light/dark Obsidian themes. */
 .finplans-treemap-tile.tone-0 {
   --tile-bg: var(--interactive-accent);
   --tile-fg: var(--text-on-accent);
 }
 
 .finplans-treemap-tile.tone-1 {
-  --tile-bg: color-mix(in oklab, var(--interactive-accent) 62%, var(--finplans-card-bg));
-  --tile-fg: var(--text-on-accent);
+  --tile-bg: color-mix(in oklab, var(--interactive-accent) 22%, var(--finplans-card-bg));
+  --tile-fg: var(--text-normal);
 }
 
 .finplans-treemap-tile.tone-2 {
-  --tile-bg: var(--color-orange, #d97706);
+  --tile-bg: color-mix(in oklab, var(--color-orange, #d97706) 72%, #000);
+  --tile-fg: #fff;
+}
+
+.theme-dark .finplans-treemap-tile.tone-2 {
+  --tile-bg: color-mix(in oklab, var(--color-orange, #d97706) 62%, #000);
   --tile-fg: #fff;
 }
 
@@ -957,14 +1026,41 @@ body.is-mobile .view-content.finplans-container {
   --tile-fg: var(--finplans-success);
 }
 
+.finplans-treemap-tile.tone-5 {
+  --tile-bg: var(--finplans-upcoming-tint);
+  --tile-fg: var(--text-accent);
+}
+
 .finplans-treemap-tile.tone-other {
   --tile-bg: var(--background-modifier-border);
   --tile-fg: var(--text-normal);
 }
 
+body.is-mobile .finplans-container button.finplans-expense-map-toggle-btn {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+
+body.is-mobile .finplans-category-setting-row button.finplans-circle-danger-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+body.is-mobile button.finplans-plugin-setting-del {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 @media (forced-colors: active) {
-  .finplans-treemap-tile {
+  .finplans-container button.finplans-treemap-tile {
     border: 1px solid CanvasText;
+  }
+
+  .finplans-container button.finplans-treemap-tile.is-selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 
@@ -2038,6 +2134,9 @@ button.finplans-plugin-setting-del.is-armed {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  max-height: 132px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .finplans-modal button.finplans-category-pill {

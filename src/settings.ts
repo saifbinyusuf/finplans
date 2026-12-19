@@ -5,11 +5,13 @@ import {
   Setting,
   type SettingDefinition,
   type SettingDefinitionItem,
+  type TextComponent,
   normalizePath,
   requireApiVersion,
   setIcon
 } from "obsidian";
 import {
+  MAX_CATEGORY_LABEL_LENGTH,
   addExpenseCategory,
   areDefaultExpenseCategories,
   createDefaultExpenseCategories,
@@ -233,7 +235,8 @@ export class FinPlansSettingTab extends PluginSettingTab {
     ];
   }
 
-  private refreshDefinitionTab(): void {
+  /** Refreshes Obsidian 1.13+ declarative setting definitions and search index. */
+  refreshDefinitions(): void {
     if (requireApiVersion("1.13.0")) {
       this.update();
     }
@@ -241,15 +244,16 @@ export class FinPlansSettingTab extends PluginSettingTab {
 
   private buildCategoryDefinitionItems(): SettingDefinition[] {
     const categories = normalizeExpenseCategories(this.plugin.settings.expenseCategories);
+    const noop = (): void => {
+      // updateSetting("expenseCategories", ...) already calls refreshDefinitions().
+    };
     const items: SettingDefinition[] = [
       {
         name: "Add category",
         desc: "Expenses whose note matches a category name (case-insensitive) count in that category.",
         searchable: true,
         render: (setting) => {
-          this.mountAddCategoryControl(setting, () => {
-            this.refreshDefinitionTab();
-          });
+          this.mountAddCategoryControl(setting, noop);
         }
       }
     ];
@@ -262,9 +266,7 @@ export class FinPlansSettingTab extends PluginSettingTab {
           : undefined,
         searchable: true,
         render: (setting) => {
-          this.mountCategoryRowControl(setting, category, () => {
-            this.refreshDefinitionTab();
-          });
+          this.mountCategoryRowControl(setting, category, noop);
         }
       });
     }
@@ -274,9 +276,7 @@ export class FinPlansSettingTab extends PluginSettingTab {
       desc: "Restore the built-in categories. Existing expense files are not modified.",
       searchable: true,
       render: (setting) => {
-        this.mountResetCategoriesControl(setting, categories, () => {
-          this.refreshDefinitionTab();
-        });
+        this.mountResetCategoriesControl(setting, categories, noop);
       }
     });
 
@@ -285,26 +285,43 @@ export class FinPlansSettingTab extends PluginSettingTab {
 
   private mountAddCategoryControl(setting: Setting, onChanged: () => void): void {
     let draft = "";
+    let isSaving = false;
+    let textComp: TextComponent | null = null;
     setting.addText((text) => {
+      textComp = text;
+      text.inputEl.maxLength = MAX_CATEGORY_LABEL_LENGTH;
       text.setPlaceholder("Rent and bills").onChange((value) => {
         draft = value;
       });
       text.inputEl.addEventListener("keydown", (evt) => {
-        if (evt.key === "Enter") {
+        if (evt.key === "Enter" && !evt.isComposing) {
           evt.preventDefault();
           submit();
         }
       });
     });
     const submit = (): void => {
+      if (isSaving) {
+        return;
+      }
       const result = addExpenseCategory(this.plugin.settings.expenseCategories, draft);
       if (result.error) {
         new Notice(result.error);
         return;
       }
-      void this.plugin.updateSetting("expenseCategories", result.categories).then(() => {
-        onChanged();
-      });
+      draft = "";
+      textComp?.setValue("");
+      isSaving = true;
+      void (async () => {
+        try {
+          await this.plugin.updateSetting("expenseCategories", result.categories);
+          onChanged();
+        } catch (err) {
+          new Notice(err instanceof Error ? err.message : "Failed to save categories.");
+        } finally {
+          isSaving = false;
+        }
+      })();
     };
     setting.addButton((button) => {
       button.setButtonText("Add").setCta().onClick(submit);
@@ -327,11 +344,24 @@ export class FinPlansSettingTab extends PluginSettingTab {
       }
     });
     setIcon(delBtn, "trash-2");
+    let isDeleting = false;
     attachTwoTapConfirm(delBtn, () => {
+      if (isDeleting) {
+        return;
+      }
+      isDeleting = true;
+      delBtn.disabled = true;
       const next = deleteExpenseCategory(this.plugin.settings.expenseCategories, category.id);
-      void this.plugin.updateSetting("expenseCategories", next).then(() => {
-        onChanged();
-      });
+      void (async () => {
+        try {
+          await this.plugin.updateSetting("expenseCategories", next);
+          onChanged();
+        } catch (err) {
+          isDeleting = false;
+          delBtn.disabled = false;
+          new Notice(err instanceof Error ? err.message : "Failed to delete category.");
+        }
+      })();
     });
   }
 
@@ -340,16 +370,31 @@ export class FinPlansSettingTab extends PluginSettingTab {
     categories: ReadonlyArray<ExpenseCategoryDef>,
     onChanged: () => void
   ): void {
+    let isResetting = false;
     setting.addButton((button) => {
       button
         .setButtonText("Reset defaults")
         .setDisabled(areDefaultExpenseCategories(categories))
         .onClick(() => {
-          void this.plugin
-            .updateSetting("expenseCategories", createDefaultExpenseCategories())
-            .then(() => {
+          if (isResetting) {
+            return;
+          }
+          isResetting = true;
+          button.setDisabled(true);
+          void (async () => {
+            try {
+              await this.plugin.updateSetting(
+                "expenseCategories",
+                createDefaultExpenseCategories()
+              );
               onChanged();
-            });
+            } catch (err) {
+              button.setDisabled(false);
+              new Notice(err instanceof Error ? err.message : "Failed to reset categories.");
+            } finally {
+              isResetting = false;
+            }
+          })();
         });
     });
   }

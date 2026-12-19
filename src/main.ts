@@ -14,6 +14,7 @@ export default class FinPlansPlugin extends Plugin {
   settings: FinPlansSettings = { ...DEFAULT_SETTINGS };
   store!: VaultStore;
   private refreshTimer: number | null = null;
+  private settingTab: FinPlansSettingTab | null = null;
 
   async onload(): Promise<void> {
     registerFinPlansIcons();
@@ -40,7 +41,8 @@ export default class FinPlansPlugin extends Plugin {
       }
     });
 
-    this.addSettingTab(new FinPlansSettingTab(this.app, this));
+    this.settingTab = new FinPlansSettingTab(this.app, this);
+    this.addSettingTab(this.settingTab);
 
     this.registerEvent(
       this.app.vault.on("create", (file) => {
@@ -77,6 +79,7 @@ export default class FinPlansPlugin extends Plugin {
       window.clearTimeout(this.refreshTimer);
       this.refreshTimer = null;
     }
+    this.settingTab = null;
   }
 
   async loadSettings(): Promise<void> {
@@ -137,6 +140,9 @@ export default class FinPlansPlugin extends Plugin {
       return;
     }
     await this.saveSettings(excludeLeaf);
+    if (key === "expenseCategories") {
+      this.settingTab?.refreshDefinitions();
+    }
   }
 
   async activateView(): Promise<void> {

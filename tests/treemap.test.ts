@@ -76,12 +76,41 @@ describe("buildExpenseTreemap", () => {
     expect(sum).toBe(inputs.reduce((s, t) => s + t.value, 0));
   });
 
-  it("assigns size classes and ranks", () => {
+  it("assigns dimension-aware size classes, wide flag, and ranks", () => {
     const { tiles } = buildExpenseTreemap([item("a", 60), item("b", 30), item("c", 10)], {
       minShare: 0
     });
-    expect(tiles.map((t) => t.size)).toEqual(["lg", "lg", "md"]);
+    expect(tiles.map((t) => t.size)).toEqual(["lg", "lg", "sm"]);
     expect(tiles.map((t) => t.rank)).toEqual([0, 1, 2]);
+
+    const equal5 = buildExpenseTreemap(
+      [item("a", 20), item("b", 20), item("c", 20), item("d", 20), item("e", 20)],
+      { minShare: 0 }
+    );
+    // 5th tile is only ~76px tall at 246px map height, so it downgrades from lg to md
+    expect(equal5.tiles[4]?.size).toBe("md");
+
+    const flatTen = buildExpenseTreemap(
+      [item("a", 45), item("b", 45), item("c", 10)],
+      { minShare: 0 }
+    );
+    expect(flatTen.tiles.find((t) => t.id === "c")).toMatchObject({ size: "sm", wide: true });
+
+    const squareSmall = buildExpenseTreemap(
+      [item("a", 60), item("b", 32), item("c", 4), item("d", 4)],
+      { minShare: 0 }
+    );
+    expect(squareSmall.tiles.find((t) => t.id === "c")).toMatchObject({ size: "sm", wide: false });
+
+    const mockup = buildExpenseTreemap([
+      item("groceries", 32),
+      item("rent", 25),
+      item("eat", 16),
+      item("gifts", 12),
+      item("sadaqah", 8),
+      item("other", 7)
+    ]);
+    expect(mockup.tiles.some((t) => t.wide)).toBe(true);
   });
 
   it("folds explicit otherId together with tiny and overflow buckets into a single tile", () => {
@@ -100,8 +129,31 @@ describe("buildExpenseTreemap", () => {
 
     const othersTiles = tiles.filter((t) => t.isOther);
     expect(othersTiles).toHaveLength(1);
-    expect(othersTiles[0]).toMatchObject({ id: "others", name: "Others", value: 20_000 });
+    expect(othersTiles[0]).toMatchObject({
+      id: "others",
+      name: "Others",
+      value: 20_000,
+      mergedNames: ["overflow", "tiny-a", "tiny-b"]
+    });
     expect(tiles.map((t) => t.id).sort()).toEqual(["eat-outs", "groceries", "others", "rent"]);
+  });
+
+  it("never collapses all named buckets into Others 100% when untagged spending dominates", () => {
+    const single = buildExpenseTreemap(
+      [item("others", 97_000), item("groceries", 3_000)],
+      { otherId: "others", otherLabel: "Others" }
+    );
+    expect(single.tiles.map((t) => t.id).sort()).toEqual(["groceries", "others"]);
+
+    const multi = buildExpenseTreemap(
+      [item("others", 96_000), item("groceries", 2_500), item("transport", 1_500)],
+      { otherId: "others", otherLabel: "Others" }
+    );
+    expect(multi.tiles.map((t) => t.id).sort()).toEqual(["groceries", "others"]);
+    expect(multi.tiles.find((t) => t.id === "others")).toMatchObject({
+      value: 97_500,
+      mergedNames: ["transport"]
+    });
   });
 
   it("keeps a lone explicit otherId entry marked as isOther", () => {
@@ -112,7 +164,8 @@ describe("buildExpenseTreemap", () => {
     expect(tiles.find((t) => t.id === "others")).toMatchObject({
       isOther: true,
       name: "Others",
-      rank: -1
+      rank: -1,
+      mergedNames: []
     });
   });
 
@@ -127,9 +180,10 @@ describe("buildExpenseTreemap", () => {
 });
 
 describe("formatSharePercent", () => {
-  it("rounds and floors tiny shares", () => {
+  it("rounds, floors tiny shares, and avoids 100% for partial totals", () => {
     expect(formatSharePercent(0.324)).toBe("32%");
     expect(formatSharePercent(0.005)).toBe("<1%");
+    expect(formatSharePercent(0.996)).toBe("99%");
     expect(formatSharePercent(1)).toBe("100%");
   });
 });

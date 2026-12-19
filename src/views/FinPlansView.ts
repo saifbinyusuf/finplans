@@ -23,6 +23,7 @@ import {
   syncPlanRecurringFlags
 } from "../logic/budget";
 import {
+  MAX_CATEGORY_LABEL_LENGTH,
   addExpenseCategory,
   aggregateExpensesByCategory,
   areDefaultExpenseCategories,
@@ -1388,18 +1389,32 @@ export class FinPlansView extends ItemView {
     root: HTMLElement,
     month: string,
     summary: MonthBudgetSummary,
-    cardFormat: MoneyFormatOptions,
+    _cardFormat: MoneyFormatOptions,
     exactFormat: MoneyFormatOptions,
     settings: FinPlansSettings
   ): void {
-    if (summary.totalSpent <= 0) {
+    const categories = normalizeExpenseCategories(settings.expenseCategories);
+    const categoryInputs = aggregateExpensesByCategory(
+      summary.pockets.flatMap((p) => p.expenses),
+      categories
+    );
+    const pocketInputs = summary.pockets
+      .filter((item) => item.spent > 0)
+      .map((item) => ({
+        id: item.pocket.id,
+        name: item.pocket.name,
+        value: item.spent
+      }));
+
+    if (categoryInputs.length === 0 && pocketInputs.length === 0) {
       return;
     }
 
-    const categories = normalizeExpenseCategories(settings.expenseCategories);
+    const compactFormat: MoneyFormatOptions = { ...exactFormat, compact: true };
     let activeView: ExpenseMapView = settings.expenseMapView === "pockets"
       ? "pockets"
       : "categories";
+    let selectedTileId: string | null = null;
 
     const section = root.createEl("section", { cls: "finplans-expense-map" });
     const header = section.createDiv({ cls: "finplans-expense-map-header" });
@@ -1411,9 +1426,8 @@ export class FinPlansView extends ItemView {
     const shortMonth = parsed && monthName
       ? `${monthName.slice(0, 3)} ${parsed.year}`
       : formatMonthLabel(month);
-    heading.createEl("p", {
-      cls: "finplans-expense-map-meta",
-      text: `${shortMonth} · ${formatMoney(summary.totalSpent, exactFormat)}`
+    const metaEl = heading.createEl("p", {
+      cls: "finplans-expense-map-meta"
     });
 
     const toggleGroup = header.createDiv({
@@ -1436,6 +1450,28 @@ export class FinPlansView extends ItemView {
       attr: { role: "list" }
     });
 
+    const detailEl = section.createDiv({
+      cls: "finplans-treemap-detail is-empty",
+      attr: { "aria-live": "polite" }
+    });
+
+    const tileButtons = new Map<string, HTMLButtonElement>();
+
+    const syncDetail = (text: string | null): void => {
+      for (const [id, btn] of tileButtons.entries()) {
+        const selected = id === selectedTileId;
+        btn.toggleClass("is-selected", selected);
+        btn.setAttr("aria-pressed", selected ? "true" : "false");
+      }
+      if (text) {
+        detailEl.setText(text);
+        detailEl.removeClass("is-empty");
+      } else {
+        detailEl.setText("");
+        detailEl.addClass("is-empty");
+      }
+    };
+
     const syncToggle = (): void => {
       const isCat = activeView === "categories";
       catBtn.toggleClass("is-active", isCat);
@@ -1446,21 +1482,18 @@ export class FinPlansView extends ItemView {
 
     const renderTreemap = (): void => {
       map.empty();
+      tileButtons.clear();
+      selectedTileId = null;
+      syncDetail(null);
+
       const result = activeView === "categories"
-        ? buildExpenseTreemap(
-            aggregateExpensesByCategory(
-              summary.pockets.flatMap((p) => p.expenses),
-              categories
-            ),
-            { otherId: OTHERS_CATEGORY_ID, otherLabel: "Others" }
-          )
-        : buildExpenseTreemap(
-            summary.pockets.map((item) => ({
-              id: item.pocket.id,
-              name: item.pocket.name,
-              value: item.spent
-            }))
-          );
+        ? buildExpenseTreemap(categoryInputs, {
+            otherId: OTHERS_CATEGORY_ID,
+            otherLabel: "Others"
+          })
+        : buildExpenseTreemap(pocketInputs);
+
+      metaEl.setText(`${shortMonth} · ${formatMoney(result.total, exactFormat)}`);
 
       map.setAttr(
         "aria-label",
@@ -1471,13 +1504,14 @@ export class FinPlansView extends ItemView {
 
       for (const tile of result.tiles) {
         const exactAmount = formatMoney(tile.value, exactFormat);
+        const includedSuffix = tile.mergedNames.length > 0
+          ? ` (incl. ${tile.mergedNames.join(", ")})`
+          : "";
+        const fullSummary = `${tile.name}: ${tile.percentLabel} · ${exactAmount}${includedSuffix}`;
+
         const cell = map.createDiv({
           cls: "finplans-treemap-cell",
-          attr: {
-            role: "listitem",
-            title: `${tile.name}: ${tile.percentLabel} · ${exactAmount}`,
-            "aria-label": `${tile.name}, ${tile.percentLabel}, ${exactAmount}`
-          }
+          attr: { role: "listitem" }
         });
         cell.setCssProps({
           "--tile-x": `${tile.x}%`,
@@ -1486,13 +1520,31 @@ export class FinPlansView extends ItemView {
           "--tile-h": `${tile.h}%`
         });
 
-        const tone = tile.isOther ? "other" : String(tile.rank % 5);
-        const isWideSmall = tile.size === "sm" && tile.h < 28 && tile.w > 32;
+        const tone = tile.isOther ? "other" : String(tile.rank % 6);
         const tileClasses = ["finplans-treemap-tile", `is-${tile.size}`, `tone-${tone}`];
-        if (isWideSmall) {
+        if (tile.wide) {
           tileClasses.push("is-wide");
         }
-        const block = cell.createDiv({ cls: tileClasses.join(" ") });
+        const block = cell.createEl("button", {
+          cls: tileClasses.join(" "),
+          attr: {
+            type: "button",
+            title: fullSummary,
+            "aria-label": `${tile.name}, ${tile.percentLabel}, ${exactAmount}${includedSuffix}`,
+            "aria-pressed": "false"
+          }
+        });
+        tileButtons.set(tile.id, block);
+        block.addEventListener("click", () => {
+          if (selectedTileId === tile.id) {
+            selectedTileId = null;
+            syncDetail(null);
+          } else {
+            selectedTileId = tile.id;
+            syncDetail(fullSummary);
+          }
+        });
+
         if (tile.size === "xs") {
           continue;
         }
@@ -1505,7 +1557,7 @@ export class FinPlansView extends ItemView {
         } else if (tile.size === "md") {
           figures.createDiv({
             cls: "finplans-treemap-amount",
-            text: formatMoney(tile.value, cardFormat)
+            text: formatMoney(tile.value, compactFormat)
           });
         }
       }
@@ -2143,6 +2195,7 @@ export class FinPlansView extends ItemView {
       return;
     }
 
+    const expenseCategories = normalizeExpenseCategories(settings.expenseCategories);
     const list = root.createEl("section", { cls: "finplans-feed-list" });
     for (const group of groupByLocalDay(filteredItems)) {
       list.createDiv({ cls: "finplans-day-heading", text: group.heading });
@@ -2160,10 +2213,7 @@ export class FinPlansView extends ItemView {
           cls: "finplans-pill",
           text: item.pocketName
         });
-        const resolvedCategory = resolveExpenseCategory(
-          item,
-          normalizeExpenseCategories(settings.expenseCategories)
-        );
+        const resolvedCategory = resolveExpenseCategory(item, expenseCategories);
         topRow.createSpan({
           cls: "finplans-pill finplans-pill-category",
           text: resolvedCategory.label
@@ -2952,7 +3002,6 @@ export class FinPlansView extends ItemView {
     );
 
     // Group 4: Expense categories
-    const categories = normalizeExpenseCategories(settings.expenseCategories);
     const categoriesGroup = root.createEl("section", { cls: "finplans-settings-group" });
     categoriesGroup.createDiv({ cls: "finplans-section-label", text: "Expense categories" });
     const categoriesCard = categoriesGroup.createDiv({ cls: "finplans-settings-card" });
@@ -2975,6 +3024,7 @@ export class FinPlansView extends ItemView {
         id: "finplans-setting-new-category",
         type: "text",
         placeholder: "Rent and bills",
+        maxlength: String(MAX_CATEGORY_LABEL_LENGTH),
         enterkeyhint: "done"
       }
     });
@@ -2993,43 +3043,9 @@ export class FinPlansView extends ItemView {
         addError.setText("");
       }
     });
-    addForm.addEventListener("submit", (evt) => {
-      evt.preventDefault();
-      const result = addExpenseCategory(settings.expenseCategories, addInput.value);
-      if (result.error) {
-        addError.setText(result.error);
-        addInput.focus();
-        return;
-      }
-      addError.setText("");
-      addInput.value = "";
-      // Blur before saving so refresh("settings") re-renders the newly added category row.
-      addInput.blur();
-      void this.onUpdateSetting("expenseCategories", result.categories);
-    });
 
     const listRow = categoriesCard.createDiv({ cls: "finplans-setting-row is-stacked" });
     const listWrap = listRow.createDiv({ cls: "finplans-category-setting-list" });
-    for (const cat of categories) {
-      const catRow = listWrap.createDiv({ cls: "finplans-category-setting-row" });
-      catRow.createSpan({ cls: "finplans-category-setting-name", text: cat.label });
-      if (cat.id === OTHERS_CATEGORY_ID) {
-        catRow.createSpan({ cls: "finplans-status-pill", text: "Default" });
-      } else {
-        const delBtn = catRow.createEl("button", {
-          cls: "finplans-circle-danger-btn finplans-danger-icon",
-          attr: {
-            type: "button",
-            "aria-label": `Delete ${cat.label}`
-          }
-        });
-        setIcon(delBtn, "trash-2");
-        attachTwoTapConfirm(delBtn, () => {
-          const next = deleteExpenseCategory(settings.expenseCategories, cat.id);
-          void this.onUpdateSetting("expenseCategories", next);
-        });
-      }
-    }
 
     const resetRow = categoriesCard.createDiv({ cls: "finplans-setting-row is-inline" });
     const resetInfo = resetRow.createDiv({ cls: "finplans-setting-info" });
@@ -3043,10 +3059,79 @@ export class FinPlansView extends ItemView {
       text: "Reset defaults",
       attr: { type: "button" }
     });
-    resetBtn.disabled = areDefaultExpenseCategories(categories);
-    resetBtn.addEventListener("click", () => {
-      void this.onUpdateSetting("expenseCategories", createDefaultExpenseCategories());
+
+    const renderCategoryList = (): void => {
+      const currentCategories = normalizeExpenseCategories(
+        this.store.getCurrentSettings().expenseCategories
+      );
+      listWrap.empty();
+      for (const cat of currentCategories) {
+        const catRow = listWrap.createDiv({ cls: "finplans-category-setting-row" });
+        catRow.createSpan({ cls: "finplans-category-setting-name", text: cat.label });
+        if (cat.id === OTHERS_CATEGORY_ID) {
+          catRow.createSpan({ cls: "finplans-status-pill", text: "Default" });
+        } else {
+          const delBtn = catRow.createEl("button", {
+            cls: "finplans-circle-danger-btn finplans-danger-icon",
+            attr: {
+              type: "button",
+              "aria-label": `Delete ${cat.label}`
+            }
+          });
+          setIcon(delBtn, "trash-2");
+          attachTwoTapConfirm(delBtn, () => {
+            const next = deleteExpenseCategory(
+              this.store.getCurrentSettings().expenseCategories,
+              cat.id
+            );
+            void this.onUpdateSetting("expenseCategories", next, this.leaf)
+              .then(() => {
+                renderCategoryList();
+              })
+              .catch((err: unknown) => {
+                new Notice(err instanceof Error ? err.message : "Failed to delete category.");
+              });
+          });
+        }
+      }
+      resetBtn.disabled = areDefaultExpenseCategories(currentCategories);
+    };
+
+    addForm.addEventListener("submit", (evt) => {
+      evt.preventDefault();
+      const result = addExpenseCategory(
+        this.store.getCurrentSettings().expenseCategories,
+        addInput.value
+      );
+      if (result.error) {
+        addError.setText(result.error);
+        addInput.focus();
+        return;
+      }
+      addError.setText("");
+      addInput.value = "";
+      void this.onUpdateSetting("expenseCategories", result.categories, this.leaf)
+        .then(() => {
+          renderCategoryList();
+        })
+        .catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : "Failed to save categories.";
+          addError.setText(message);
+          new Notice(message);
+        });
     });
+
+    resetBtn.addEventListener("click", () => {
+      void this.onUpdateSetting("expenseCategories", createDefaultExpenseCategories(), this.leaf)
+        .then(() => {
+          renderCategoryList();
+        })
+        .catch((err: unknown) => {
+          new Notice(err instanceof Error ? err.message : "Failed to reset categories.");
+        });
+    });
+
+    renderCategoryList();
 
     this.renderBottomNav(container, "settings");
   }

@@ -205,12 +205,27 @@ export class PocketActionModal extends Modal {
       }
     });
     const pillButtons: Array<{ id: ExpenseCategory; el: HTMLButtonElement }> = [];
+    const categoryHint = categoryField.createDiv({
+      cls: "finplans-hint",
+      attr: { "aria-live": "polite" }
+    });
+    const syncCategoryHint = (): void => {
+      const matched = findCategoryByNote(this.draftNote, this.categories);
+      if (this.draftCategory === OTHERS_CATEGORY_ID && matched && matched.id !== OTHERS_CATEGORY_ID) {
+        categoryHint.setText(
+          `Note matches "${matched.label}" — this expense will count under ${matched.label}.`
+        );
+      } else {
+        categoryHint.setText("");
+      }
+    };
     const syncCategoryPills = (): void => {
       for (const pill of pillButtons) {
         const active = pill.id === this.draftCategory;
         pill.el.toggleClass("is-active", active);
         pill.el.setAttr("aria-pressed", active ? "true" : "false");
       }
+      syncCategoryHint();
     };
     for (const cat of this.categories) {
       const btn = pillsGroup.createEl("button", {
@@ -229,10 +244,13 @@ export class PocketActionModal extends Modal {
         if (this.draftCategory !== cat.id) {
           this.draftCategory = cat.id;
           syncCategoryPills();
+        } else {
+          syncCategoryHint();
         }
       });
       pillButtons.push({ id: cat.id, el: btn });
     }
+    syncCategoryHint();
 
     const noteField = form.createDiv({ cls: "finplans-field" });
     noteField.createEl("label", {
@@ -257,8 +275,10 @@ export class PocketActionModal extends Modal {
         if (nextCategory !== this.draftCategory) {
           this.draftCategory = nextCategory;
           syncCategoryPills();
+          return;
         }
       }
+      syncCategoryHint();
     });
     attachKeyboardSafeFocus(noteInput, noteField);
 

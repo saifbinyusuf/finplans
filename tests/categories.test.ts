@@ -45,12 +45,60 @@ describe("normalizeExpenseCategories", () => {
 
 describe("slugifyCategoryId", () => {
   it("builds lowercase slugs, handles Unicode, avoids others, and resolves collisions", () => {
-    expect(slugifyCategoryId("Rent & Bills")).toBe("rent-bills");
+    expect(slugifyCategoryId("Rent bills")).toBe("rent-bills");
     expect(slugifyCategoryId("  Eat-Outs  ")).toBe("eat-outs");
     expect(slugifyCategoryId("বাজার")).toBe("বাজার");
-    expect(slugifyCategoryId("!!!")).toBe("category");
-    expect(slugifyCategoryId("Others")).toBe("category");
+    expect(slugifyCategoryId("Others")).not.toBe("others");
+    expect(slugifyCategoryId("Others")).not.toBe("category");
     expect(slugifyCategoryId("Rent", ["rent", "rent-2"])).toBe("rent-3");
+
+    // Lossy labels get deterministic hashes so distinct names never collide after delete/re-add
+    const abAmp = slugifyCategoryId("A & B");
+    const abSlash = slugifyCategoryId("A / B");
+    expect(abAmp).not.toBe(abSlash);
+    expect(slugifyCategoryId("A / B")).toBe(abSlash);
+    expect(slugifyCategoryId("C++")).not.toBe(slugifyCategoryId("C"));
+    expect(slugifyCategoryId("!!!")).not.toBe(slugifyCategoryId("???"));
+  });
+});
+
+describe("Unicode NFC normalization & delete/re-add safety", () => {
+  it("deduplicates and matches NFC vs NFD strings identically", () => {
+    const cafeNfc = "Café";
+    const cafeNfd = "Cafe\u0301";
+    const added = addExpenseCategory(createDefaultExpenseCategories(), cafeNfc);
+    expect(added.error).toBeUndefined();
+    expect(addExpenseCategory(added.categories, cafeNfd).error).toBe(
+      "A category with this name already exists."
+    );
+    expect(findCategoryByNote(cafeNfd, added.categories)?.label).toBe(cafeNfc);
+
+    const bnNfc = "ঘর\u0921\u093c";
+    const bnNfd = bnNfc.normalize("NFD");
+    const bnAdded = addExpenseCategory(createDefaultExpenseCategories(), bnNfc);
+    expect(findCategoryByNote(bnNfd, bnAdded.categories)?.id).toBe(bnAdded.added?.id);
+  });
+
+  it("does not hijack deleted sibling category expenses when re-adding a lossy name", () => {
+    const base = createDefaultExpenseCategories();
+    const withAmp = addExpenseCategory(base, "A & B");
+    const withBoth = addExpenseCategory(withAmp.categories, "A / B");
+    const ampId = withAmp.added?.id ?? "";
+    const slashId = withBoth.added?.id ?? "";
+    expect(ampId).not.toBe(slashId);
+
+    const withoutBoth = deleteExpenseCategory(
+      deleteExpenseCategory(withBoth.categories, ampId),
+      slashId
+    );
+    const readdedSlash = addExpenseCategory(withoutBoth, "A / B");
+    expect(readdedSlash.added?.id).toBe(slashId);
+    expect(
+      resolveExpenseCategory({ category: ampId, note: "Old amp" }, readdedSlash.categories).id
+    ).toBe(OTHERS_CATEGORY_ID);
+    expect(
+      resolveExpenseCategory({ category: slashId, note: "Old slash" }, readdedSlash.categories).id
+    ).toBe(slashId);
   });
 });
 
@@ -103,11 +151,15 @@ describe("add/delete/default category helpers", () => {
     const defaults = createDefaultExpenseCategories();
     const added = addExpenseCategory(defaults, "  Gifts & Gadgets  ");
     expect(added.error).toBeUndefined();
-    expect(added.added).toEqual({ id: "gifts-gadgets", label: "Gifts & Gadgets" });
+    expect(added.added?.label).toBe("Gifts & Gadgets");
+    expect(added.added?.id.startsWith("gifts-gadgets-")).toBe(true);
     expect(added.categories[added.categories.length - 1]?.id).toBe(OTHERS_CATEGORY_ID);
-    expect(added.categories[added.categories.length - 2]?.id).toBe("gifts-gadgets");
+    expect(added.categories[added.categories.length - 2]?.id).toBe(added.added?.id);
 
     expect(addExpenseCategory(added.categories, "   ").error).toBe("Enter a category name.");
+    expect(addExpenseCategory(added.categories, "x".repeat(41)).error).toBe(
+      "Category name must be 40 characters or fewer."
+    );
     expect(addExpenseCategory(added.categories, "gifts & gadgets").error).toBe(
       "A category with this name already exists."
     );
@@ -158,5 +210,19 @@ describe("aggregateExpensesByCategory", () => {
     });
     expect(map.has("transport")).toBe(false);
     expect(map.has("medical")).toBe(false);
+  });
+
+  it("nets negative refund entries against positive expenses in the same category", () => {
+    const categories = createDefaultExpenseCategories();
+    const aggregated = aggregateExpensesByCategory(
+      [
+        { amount: 100_000, category: "groceries", note: "Purchase" },
+        { amount: -40_000, category: "groceries", note: "Refund" },
+        { amount: 10_000, category: "transport", note: "Ride" },
+        { amount: -10_000, category: "transport", note: "Reimbursed" }
+      ],
+      categories
+    );
+    expect(aggregated).toEqual([{ id: "groceries", name: "Groceries", value: 60_000 }]);
   });
 });
