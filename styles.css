@@ -667,7 +667,7 @@
 }
 
 .finplans-mini-value {
-  font-size: clamp(13px, 3.8vw, 15px);
+  font-size: clamp(20px, 5.7vw, 22.5px);
   font-weight: 600;
   letter-spacing: -0.1px;
   line-height: 1.3;
@@ -813,7 +813,7 @@
 }
 
 .finplans-pocket-remaining {
-  font-size: 18px;
+  font-size: 30.6px;
   font-weight: 700;
   letter-spacing: -0.2px;
   line-height: 1.3;
@@ -1846,7 +1846,7 @@ body.is-mobile .finplans-modal {
     font-size: 17px;
   }
 
-  .modal-container.finplans-modal-container {
+  body:not(.is-mobile) .modal-container.finplans-modal-container {
     align-items: flex-start;
     padding-top: max(16px, env(safe-area-inset-top, 16px));
   }
@@ -1905,5 +1905,65 @@ body.is-mobile .finplans-modal {
   .finplans-container button.finplans-filter-chip.is-active,
   .finplans-modal button.finplans-category-pill.is-active {
     outline: 2px solid Highlight;
+  }
+}
+
+/* Hide Obsidian's mobile bottom toolbar while FinPlans is the active view */
+body.is-mobile:has(.workspace-leaf.mod-active .finplans-container) {
+  --mobile-navbar-height: 0px;
+}
+
+body.is-mobile:has(.workspace-leaf.mod-active .finplans-container) .mobile-navbar {
+  display: none;
+}
+
+/* Modals: centred by default, docked to the top only while the keyboard is open */
+body.is-mobile .modal-container.finplans-modal-container {
+  align-items: center;
+}
+
+body.is-mobile .modal-container.finplans-modal-container.is-keyboard-open {
+  align-items: flex-start;
+}
+
+/* Mobile bottom sheet: anchored to the bottom, lifts above the keyboard */
+body.is-mobile .modal-container.finplans-modal-container,
+body.is-mobile .modal-container.finplans-modal-container.is-keyboard-open {
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 0 var(--finplans-kb, 0px);
+  transition: padding-bottom 180ms ease-out;
+}
+
+body.is-mobile .modal-container.finplans-modal-container .finplans-modal {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  border-radius: 16px 16px 0 0;
+  max-height: min(80dvh, calc(var(--finplans-vvh, 100dvh) - 16px));
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  animation: finplans-sheet-up 200ms ease-out;
+}
+
+body.is-mobile .modal-container.finplans-modal-container.is-keyboard-open .finplans-modal {
+  padding-bottom: 16px;
+}
+
+@keyframes finplans-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.is-mobile .modal-container.finplans-modal-container,
+  body.is-mobile .modal-container.finplans-modal-container .finplans-modal {
+    transition: none;
+    animation: none;
   }
 }

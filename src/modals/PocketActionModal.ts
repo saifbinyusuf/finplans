@@ -1,3 +1,4 @@
+import { attachKeyboardAwareLayout } from "./keyboardLayout";
 import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import {
@@ -46,6 +47,7 @@ export class PocketActionModal extends Modal {
   onOpen(): void {
     this.setTitle(this.summary.pocket.name);
     this.containerEl.addClass("finplans-modal-container");
+    attachKeyboardAwareLayout(this.containerEl);
     this.modalEl.addClass("finplans-modal");
     this.renderBody();
   }

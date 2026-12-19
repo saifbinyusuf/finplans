@@ -1,3 +1,4 @@
+import { attachKeyboardAwareLayout } from "./keyboardLayout";
 import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatMonthLabel } from "../logic/budget";
 import { getDefaultFundTargetMonth } from "../logic/funds";
@@ -49,6 +50,7 @@ export class FundActionModal extends Modal {
   onOpen(): void {
     this.setTitle(this.summary.fund.name);
     this.containerEl.addClass("finplans-modal-container");
+    attachKeyboardAwareLayout(this.containerEl);
     this.modalEl.addClass("finplans-modal");
     this.renderBody();
   }

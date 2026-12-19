@@ -1,3 +1,4 @@
+import { attachKeyboardAwareLayout } from "./keyboardLayout";
 import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatLocalDateTime } from "../logic/budget";
 import { resolveFundDisplayName } from "../logic/funds";
@@ -75,6 +76,7 @@ export class IncomeActionModal extends Modal {
   onOpen(): void {
     this.setTitle("Monthly income");
     this.containerEl.addClass("finplans-modal-container");
+    attachKeyboardAwareLayout(this.containerEl);
     this.modalEl.addClass("finplans-modal");
     this.renderBody();
   }

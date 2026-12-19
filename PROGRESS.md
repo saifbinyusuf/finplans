@@ -149,3 +149,8 @@ npm run build
 - Rewrote `styles.css` scoped to `.finplans-container` / `.finplans-modal` with Obsidian CSS variables, `color-mix(in oklab, ...)` light/dark tints, native `<progress>` styling, accessible pill switches, `:focus-visible` outlines, reduced-motion handling, and Forced Colors Mode borders (zero CDN assets, zero `:has()`).
 - Bumped version to `0.4.0` across `manifest.json`, `package.json`, and `versions.json`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (50/50 passed across 5 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-12-19 — Mobile polish (navbar, larger amounts, bottom-sheet modals)
+- Hid Obsidian's mobile bottom toolbar while a FinPlans view is active; enlarged Income/Unallocated (+50%) and pocket (+70%) amounts.
+- Mobile modals are now bottom sheets that lift above the keyboard via `src/modals/keyboardLayout.ts` (`--finplans-kb`, `--finplans-vvh`, `is-keyboard-open`), with a short slide-up/padding transition and reduced-motion support.
+- Verification: `npx tsc --noEmit`, `npm run lint`, `npm test` (50/50), `npm run build` all clean.
