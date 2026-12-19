@@ -59,6 +59,7 @@ export class IncomeActionModal extends Modal {
   private draftFundNote = "";
   private draftFundId: string | null;
   private draftBase: string | null = null;
+  private stopKeyboardWatch: (() => void) | null = null;
 
   constructor(
     app: App,
@@ -76,12 +77,15 @@ export class IncomeActionModal extends Modal {
   onOpen(): void {
     this.setTitle("Monthly income");
     this.containerEl.addClass("finplans-modal-container");
-    attachKeyboardAwareLayout(this.containerEl);
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
     this.modalEl.addClass("finplans-modal");
     this.renderBody();
   }
 
   onClose(): void {
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = null;
     this.contentEl.empty();
   }
 

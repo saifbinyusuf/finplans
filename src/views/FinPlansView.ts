@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, Platform, type WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Menu, Notice, type WorkspaceLeaf, setIcon } from "obsidian";
 import { ICON_FUNDS_CHEST } from "../icons";
 import {
   MONTH_NAMES,
@@ -35,7 +35,8 @@ import { PocketActionModal } from "../modals/PocketActionModal";
 import { PocketExpensesModal } from "../modals/PocketExpensesModal";
 import { PocketFormModal } from "../modals/PocketFormModal";
 import { attachTwoTapConfirm } from "../modals/confirmTap";
-import { attachMoneyShorthand } from "../modals/moneyInput";
+import { watchKeyboard } from "../modals/keyboardLayout";
+import { attachKeyboardSafeFocus, attachMoneyShorthand } from "../modals/moneyInput";
 import {
   CURRENCY_POSITION_OPTIONS,
   DECIMAL_DISPLAY_OPTIONS,
@@ -115,6 +116,7 @@ export class FinPlansView extends ItemView {
   private selectedExpensesPocketId: string | null = null;
   private activeMonthContext: ActiveMonthContext | null = null;
   private setupRefreshHandler: (() => void) | null = null;
+  private stopKeyboardWatch: (() => void) | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -159,10 +161,14 @@ export class FinPlansView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = watchKeyboard(this.contentEl);
     await this.render();
   }
 
   async onClose(): Promise<void> {
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = null;
     this.contentEl.empty();
   }
 
@@ -541,25 +547,6 @@ export class FinPlansView extends ItemView {
       text: "Start month",
       attr: { type: "button" }
     });
-
-    if (Platform.isMobile) {
-      let blurTimer: number | null = null;
-      container.addEventListener("focusin", (evt) => {
-        if (blurTimer !== null) {
-          window.clearTimeout(blurTimer);
-          blurTimer = null;
-        }
-        const t = evt.target;
-        if (t instanceof Node && t.instanceOf(HTMLInputElement) && card.contains(t)) {
-          footer.addClass("is-keyboard-open");
-        }
-      });
-      container.addEventListener("focusout", () => {
-        blurTimer = window.setTimeout(() => {
-          footer.removeClass("is-keyboard-open");
-        }, 150);
-      });
-    }
 
     if (!fromMonths) {
       this.renderBottomNav(container, "budget");
@@ -2616,10 +2603,12 @@ export class FinPlansView extends ItemView {
         attr: {
           id,
           type: "text",
-          placeholder
+          placeholder,
+          enterkeyhint: "done"
         }
       });
       input.value = value;
+      attachKeyboardSafeFocus(input, row);
       input.addEventListener("change", () => {
         onCommit?.();
         void this.onUpdateSetting(key, input.value);

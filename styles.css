@@ -65,13 +65,23 @@
 
 .finplans-container {
   position: relative;
+  flex: 1 1 auto;
   height: 100%;
-  overflow: hidden;
+  min-height: 0;
+  overflow: clip;
   padding: 0;
   display: flex;
   flex-direction: column;
   background: var(--finplans-canvas);
   color: var(--text-normal);
+}
+
+.workspace-leaf-content .view-content.finplans-container,
+body.is-mobile .view-content.finplans-container {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  overflow: clip;
 }
 
 .finplans-container *,
@@ -85,7 +95,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .finplans-scroll {
@@ -93,8 +103,10 @@
   min-height: 0;
   width: 100%;
   overflow-y: auto;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-overflow-scrolling: touch;
+  scroll-padding-top: 16px;
+  scroll-padding-bottom: 24px;
 }
 
 .finplans-root {
@@ -1325,10 +1337,6 @@
   max-width: 58%;
 }
 
-.finplans-sticky-footer.is-keyboard-open {
-  display: none;
-}
-
 /* ==========================================================================
    In-view Settings cards & toggle switches
    ========================================================================== */
@@ -1344,7 +1352,7 @@
   background: var(--finplans-card-bg);
   border: 1px solid var(--finplans-border);
   box-shadow: var(--finplans-shadow-card);
-  overflow: hidden;
+  overflow: clip;
 }
 
 .finplans-setting-row {
@@ -1584,7 +1592,10 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  scroll-padding-block: 16px;
   padding-bottom: 12px;
 }
 
@@ -1821,18 +1832,6 @@
   }
 }
 
-body.is-mobile .modal-container.finplans-modal-container {
-  align-items: flex-start;
-  padding-top: max(16px, env(safe-area-inset-top, 16px));
-}
-
-body.is-mobile .finplans-modal {
-  margin-top: 0;
-  max-height: 68dvh;
-  display: flex;
-  flex-direction: column;
-}
-
 @media (max-width: 600px) {
   .finplans-root {
     padding: 12px 12px 24px;
@@ -1851,7 +1850,7 @@ body.is-mobile .finplans-modal {
     padding-top: max(16px, env(safe-area-inset-top, 16px));
   }
 
-  .finplans-modal {
+  body:not(.is-mobile) .finplans-modal {
     margin-top: 0;
     max-height: 68dvh;
     display: flex;
@@ -1882,6 +1881,7 @@ body.is-mobile .finplans-modal {
 
   .finplans-container *,
   .finplans-container *::before,
+  .finplans-modal,
   .finplans-modal * {
     transition-duration: 0.01ms !important;
   }
@@ -1917,12 +1917,51 @@ body.is-mobile:has(.workspace-leaf.mod-active .finplans-container) .mobile-navba
   display: none;
 }
 
-/* Modals: centred by default, docked to the top only while the keyboard is open */
-body.is-mobile .modal-container.finplans-modal-container {
-  align-items: center;
+/* Full-page mobile keyboard mode:
+   Only hide bottom chrome when the viewport actually shrank (`is-keyboard-measured`).
+   In unmeasured (`adjustPan`/overlay) mode, the keyboard already covers the bottom
+   chrome and keeping it mounted ensures instant return when the keyboard dismisses. */
+body.is-mobile .finplans-container.is-keyboard-open.is-keyboard-measured .finplans-bottom-nav,
+body.is-mobile .finplans-container.is-keyboard-open.is-keyboard-measured .finplans-sticky-footer,
+body.is-mobile .finplans-container.is-keyboard-open.is-keyboard-measured .finplans-fab {
+  display: none;
 }
 
-body.is-mobile .modal-container.finplans-modal-container.is-keyboard-open {
+body.is-mobile .finplans-container.is-keyboard-open.is-keyboard-measured .finplans-scroll {
+  padding-bottom: calc(24px + var(--finplans-kb-inset, 0px));
+  scroll-padding-bottom: calc(24px + var(--finplans-kb-inset, 0px));
+}
+
+/* Mobile modals:
+   - Non-input modals (confirmations, history, month picker) sit centered.
+   - Input modals stay calmly anchored near the top so they never jump on open
+     or feel stuck when Android dismisses the keyboard without blurring. */
+body.is-mobile .modal-container.finplans-modal-container {
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top, 16px)) 12px max(16px, env(safe-area-inset-bottom, 16px));
+}
+
+body.is-mobile .modal-container.finplans-modal-container .finplans-modal {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  border-radius: var(--finplans-radius-xl);
+  max-height: 80dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input {
   align-items: flex-start;
+  padding: max(20px, env(safe-area-inset-top, 20px)) 12px 12px;
+}
+
+body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input .finplans-modal {
+  max-height: 62dvh;
+}
+
+body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input.is-keyboard-open.is-keyboard-measured .finplans-modal {
+  max-height: calc(var(--finplans-vvh, 100dvh) - max(20px, env(safe-area-inset-top, 20px)) - 16px);
 }
 

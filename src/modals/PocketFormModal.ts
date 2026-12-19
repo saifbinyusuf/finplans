@@ -40,6 +40,7 @@ export type PocketFormConfig =
  */
 export class PocketFormModal extends Modal {
   private isSubmitting = false;
+  private stopKeyboardWatch: (() => void) | null = null;
 
   constructor(
     app: App,
@@ -52,12 +53,15 @@ export class PocketFormModal extends Modal {
   onOpen(): void {
     this.setTitle(this.config.title);
     this.containerEl.addClass("finplans-modal-container");
-    attachKeyboardAwareLayout(this.containerEl);
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
     this.modalEl.addClass("finplans-modal");
     this.renderForm();
   }
 
   onClose(): void {
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = null;
     this.contentEl.empty();
   }
 

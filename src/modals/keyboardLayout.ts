@@ -1,74 +1,350 @@
-const KEYBOARD_MIN_SHRINK = 120;
+import { Platform } from "obsidian";
+import { computeKeyboardMetrics, shouldResetBaseline } from "../logic/keyboard";
+
+const FALLBACK_GRACE_MS = 300;
+const BLUR_DEBOUNCE_MS = 80;
+const SETTLE_QUIET_MS = 90;
+const SETTLE_MAX_MS = 380;
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  "checkbox",
+  "radio",
+  "button",
+  "submit",
+  "reset",
+  "range",
+  "file"
+]);
+
+const WATCHED_SELECTOR = ".finplans-container, .finplans-modal-container";
+
+export interface KeyboardStateSnapshot {
+  measured: boolean;
+  inFallback: boolean;
+  visibleHeight: number;
+  vvOffsetTop: number;
+  overlayInset: number;
+}
 
 let baselineHeight = 0;
+let lastViewportWidth = 0;
+
+function isMobileEnv(doc: Document): boolean {
+  return Platform.isMobile || doc.body.hasClass("is-mobile");
+}
 
 function isTextEntry(el: Element | null): boolean {
-  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA");
+  if (!el) {
+    return false;
+  }
+  if (el.tagName === "TEXTAREA") {
+    return true;
+  }
+  if (el.tagName !== "INPUT") {
+    return false;
+  }
+  const type = (el.getAttribute("type") ?? "text").toLowerCase();
+  return !NON_TEXT_INPUT_TYPES.has(type);
+}
+
+function clearTargetState(targetEl: HTMLElement): void {
+  targetEl.removeClass("is-keyboard-open");
+  targetEl.removeClass("is-keyboard-measured");
+  targetEl.removeClass("is-keyboard-fallback");
+  targetEl.setCssProps({
+    "--finplans-kb-inset": "",
+    "--finplans-kb-height": "",
+    "--finplans-vvh": ""
+  });
+}
+
+function parseInsetPx(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed.endsWith("px")) {
+    return null;
+  }
+  const parsed = Number.parseFloat(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 /**
- * Floats a mobile modal up to the top while a text field is focused (so it
- * stays visible above the on-screen keyboard), and re-centres it once the
- * keyboard is observed closing or the field loses focus.
- *
- * Fail-safe: if keyboard size changes cannot be detected, the modal simply
- * stays docked at the top while editing, which is the original behaviour.
+ * Shared mobile keyboard tracker for both `FinPlansView` and modals.
+ * Updates `is-keyboard-open`, `is-keyboard-measured`, `is-keyboard-fallback`,
+ * and `--finplans-kb-inset`, `--finplans-kb-height`, `--finplans-vvh` on `targetEl`.
+ * Returns a cleanup function that removes listeners, classes, and CSS custom properties.
  */
-export function attachKeyboardAwareLayout(containerEl: HTMLElement): void {
+export function watchKeyboard(targetEl: HTMLElement): () => void {
+  const doc = targetEl.doc;
   const vv = window.visualViewport;
   let keyboardSeenOpen = false;
+  let inFallback = false;
+  let fallbackTimer: number | null = null;
+  let blurTimer: number | null = null;
+  let cleanedUp = false;
+  let everConnected = targetEl.isConnected;
 
-  const currentHeight = (): number => vv?.height ?? window.innerHeight;
-  baselineHeight = Math.max(baselineHeight, currentHeight(), window.innerHeight);
-
-  const setDocked = (docked: boolean): void => {
-    containerEl.toggleClass("is-keyboard-open", docked);
+  const clearFallbackTimer = (): void => {
+    if (fallbackTimer !== null) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
   };
 
-  const onResize = (): void => {
-    if (!containerEl.isConnected) {
-      cleanup();
+  const clearBlurTimer = (): void => {
+    if (blurTimer !== null) {
+      window.clearTimeout(blurTimer);
+      blurTimer = null;
+    }
+  };
+
+  const applyMetrics = (): void => {
+    if (cleanedUp) {
       return;
     }
-    const height = currentHeight();
-    baselineHeight = Math.max(baselineHeight, height);
-    const shrunk = height < baselineHeight - KEYBOARD_MIN_SHRINK;
-    if (shrunk) {
-      keyboardSeenOpen = true;
-      setDocked(true);
-    } else if (keyboardSeenOpen) {
-      // Keyboard was open and has now been dismissed.
-      keyboardSeenOpen = false;
-      setDocked(false);
+    if (!targetEl.isConnected) {
+      if (everConnected) {
+        cleanup();
+      }
+      return;
     }
+    everConnected = true;
+
+    if (!isMobileEnv(doc)) {
+      clearFallbackTimer();
+      inFallback = false;
+      keyboardSeenOpen = false;
+      clearTargetState(targetEl);
+      return;
+    }
+
+    const winWidth = window.innerWidth;
+    if (shouldResetBaseline(lastViewportWidth, winWidth)) {
+      baselineHeight = 0;
+      keyboardSeenOpen = false;
+      inFallback = false;
+      clearFallbackTimer();
+    }
+    lastViewportWidth = winWidth;
+
+    const active = doc.activeElement;
+    const hasTextFocus = isTextEntry(active) && targetEl.contains(active);
+    const rect = targetEl.getBoundingClientRect();
+    const vvHeight = vv?.height ?? window.innerHeight;
+    const vvOffsetTop = vv?.offsetTop ?? 0;
+
+    const metrics = computeKeyboardMetrics({
+      baselineHeight,
+      innerHeight: window.innerHeight,
+      vvHeight,
+      vvOffsetTop,
+      containerBottom: rect.bottom,
+      hasTextFocus,
+      keyboardSeenOpen
+    });
+
+    baselineHeight = metrics.baselineHeight;
+    keyboardSeenOpen = metrics.keyboardSeenOpen;
+
+    if (metrics.measured || !metrics.isOpen) {
+      clearFallbackTimer();
+      inFallback = false;
+    } else if (!inFallback && fallbackTimer === null) {
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = null;
+        if (cleanedUp || !targetEl.isConnected) {
+          return;
+        }
+        const currentActive = doc.activeElement;
+        const stillFocused = isTextEntry(currentActive) && targetEl.contains(currentActive);
+        if (!stillFocused) {
+          return;
+        }
+        const currentVvHeight = vv?.height ?? window.innerHeight;
+        const currentOffsetTop = vv?.offsetTop ?? 0;
+        const currentRect = targetEl.getBoundingClientRect();
+        const check = computeKeyboardMetrics({
+          baselineHeight,
+          innerHeight: window.innerHeight,
+          vvHeight: currentVvHeight,
+          vvOffsetTop: currentOffsetTop,
+          containerBottom: currentRect.bottom,
+          hasTextFocus: stillFocused,
+          keyboardSeenOpen
+        });
+        if (!check.measured && check.isOpen) {
+          inFallback = true;
+          applyMetrics();
+        }
+      }, FALLBACK_GRACE_MS);
+    }
+
+    targetEl.toggleClass("is-keyboard-open", metrics.isOpen);
+    targetEl.toggleClass("is-keyboard-measured", metrics.isOpen && metrics.measured);
+    targetEl.toggleClass(
+      "is-keyboard-fallback",
+      metrics.isOpen && !metrics.measured && inFallback
+    );
+
+    targetEl.setCssProps({
+      "--finplans-kb-inset": `${metrics.overlayInset}px`,
+      "--finplans-kb-height": `${metrics.keyboardHeight}px`,
+      "--finplans-vvh": `${metrics.visibleHeight}px`
+    });
+  };
+
+  const onViewportChange = (): void => {
+    applyMetrics();
   };
 
   const onFocusIn = (): void => {
-    if (isTextEntry(activeDocument.activeElement)) {
-      setDocked(true);
-    }
+    clearBlurTimer();
+    applyMetrics();
   };
 
   const onFocusOut = (): void => {
-    window.setTimeout(() => {
-      if (!isTextEntry(activeDocument.activeElement)) {
-        keyboardSeenOpen = false;
-        setDocked(false);
-      }
-    }, 80);
+    clearBlurTimer();
+    blurTimer = window.setTimeout(() => {
+      blurTimer = null;
+      applyMetrics();
+    }, BLUR_DEBOUNCE_MS);
   };
 
   const cleanup = (): void => {
-    vv?.removeEventListener("resize", onResize);
-    window.removeEventListener("resize", onResize);
-    containerEl.removeEventListener("focusin", onFocusIn);
-    containerEl.removeEventListener("focusout", onFocusOut);
+    if (cleanedUp) {
+      return;
+    }
+    cleanedUp = true;
+    clearBlurTimer();
+    clearFallbackTimer();
+    vv?.removeEventListener("resize", onViewportChange);
+    vv?.removeEventListener("scroll", onViewportChange);
+    window.removeEventListener("resize", onViewportChange);
+    targetEl.removeEventListener("focusin", onFocusIn);
+    targetEl.removeEventListener("focusout", onFocusOut);
+    clearTargetState(targetEl);
   };
 
-  vv?.addEventListener("resize", onResize);
-  window.addEventListener("resize", onResize);
-  containerEl.addEventListener("focusin", onFocusIn);
-  containerEl.addEventListener("focusout", onFocusOut);
-  // Autofocus may already have happened before listeners were attached.
-  onFocusIn();
+  vv?.addEventListener("resize", onViewportChange);
+  vv?.addEventListener("scroll", onViewportChange);
+  window.addEventListener("resize", onViewportChange);
+  targetEl.addEventListener("focusin", onFocusIn);
+  targetEl.addEventListener("focusout", onFocusOut);
+
+  // Autofocus may already have occurred before listeners were attached.
+  applyMetrics();
+
+  return cleanup;
+}
+
+/** Attaches shared mobile keyboard-aware layout tracking to a modal container. */
+export function attachKeyboardAwareLayout(containerEl: HTMLElement): () => void {
+  containerEl.addClass("finplans-modal-input");
+  return watchKeyboard(containerEl);
+}
+
+/** Returns a live snapshot of keyboard state for the closest watched ancestor of `el`. */
+export function getKeyboardSnapshot(el: HTMLElement): KeyboardStateSnapshot {
+  const host = el.closest(WATCHED_SELECTOR);
+  const measured = host !== null && host.hasClass("is-keyboard-measured");
+  const inFallback = host !== null && host.hasClass("is-keyboard-fallback");
+  const vv = window.visualViewport;
+  const visibleHeight = Math.round(vv?.height ?? window.innerHeight);
+  const vvOffsetTop = Math.round(vv?.offsetTop ?? 0);
+
+  let overlayInset = 0;
+  if (host && host.instanceOf(HTMLElement)) {
+    const cssVal = parseInsetPx(host.getCssPropertyValue("--finplans-kb-inset"));
+    if (cssVal !== null) {
+      overlayInset = Math.max(0, Math.round(cssVal));
+    } else {
+      const rect = host.getBoundingClientRect();
+      overlayInset = Math.max(0, Math.round(rect.bottom - (vvOffsetTop + visibleHeight)));
+    }
+  }
+
+  return {
+    measured,
+    inFallback,
+    visibleHeight,
+    vvOffsetTop,
+    overlayInset
+  };
+}
+
+/**
+ * Waits for the mobile keyboard animation to settle (or returns on the next frame
+ * if the keyboard is already open and settled), then invokes `onSettled`.
+ */
+export function waitForKeyboardSettle(
+  inputEl: HTMLElement,
+  onSettled: (snapshot: KeyboardStateSnapshot) => void
+): () => void {
+  const host = inputEl.closest(WATCHED_SELECTOR);
+  const alreadySettled =
+    host !== null &&
+    (host.hasClass("is-keyboard-measured") || host.hasClass("is-keyboard-fallback"));
+
+  if (alreadySettled) {
+    let cancelled = false;
+    const rafId = window.requestAnimationFrame(() => {
+      if (!cancelled) {
+        onSettled(getKeyboardSnapshot(inputEl));
+      }
+    });
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+    };
+  }
+
+  const vv = window.visualViewport;
+  let finished = false;
+  let quietTimer: number | null = null;
+  let maxTimer: number | null = null;
+
+  const cleanup = (): void => {
+    if (quietTimer !== null) {
+      window.clearTimeout(quietTimer);
+      quietTimer = null;
+    }
+    if (maxTimer !== null) {
+      window.clearTimeout(maxTimer);
+      maxTimer = null;
+    }
+    vv?.removeEventListener("resize", onChange);
+    vv?.removeEventListener("scroll", onChange);
+    window.removeEventListener("resize", onChange);
+  };
+
+  const finish = (): void => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    cleanup();
+    onSettled(getKeyboardSnapshot(inputEl));
+  };
+
+  const onChange = (): void => {
+    if (finished) {
+      return;
+    }
+    if (quietTimer !== null) {
+      window.clearTimeout(quietTimer);
+    }
+    quietTimer = window.setTimeout(finish, SETTLE_QUIET_MS);
+  };
+
+  vv?.addEventListener("resize", onChange);
+  vv?.addEventListener("scroll", onChange);
+  window.addEventListener("resize", onChange);
+  maxTimer = window.setTimeout(finish, SETTLE_MAX_MS);
+
+  return () => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    cleanup();
+  };
 }

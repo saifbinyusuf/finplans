@@ -24,6 +24,7 @@ export interface FundActionCallbacks {
  * - "Withdraw" removes money directly from this fund (capped at balance).
  */
 export class FundActionModal extends Modal {
+  private stopKeyboardWatch: (() => void) | null = null;
   private activeTab: FundActionTab = "move";
   private moveTargetKind: MoveTargetKind = "month";
   private isSubmitting = false;
@@ -50,12 +51,15 @@ export class FundActionModal extends Modal {
   onOpen(): void {
     this.setTitle(this.summary.fund.name);
     this.containerEl.addClass("finplans-modal-container");
-    attachKeyboardAwareLayout(this.containerEl);
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
     this.modalEl.addClass("finplans-modal");
     this.renderBody();
   }
 
   onClose(): void {
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = null;
     this.contentEl.empty();
   }
 

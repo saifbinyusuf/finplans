@@ -34,6 +34,7 @@ export class PocketActionModal extends Modal {
   private draftCategory: ExpenseCategory = "others";
   private draftNote = "";
   private draftSize: string | null = null;
+  private stopKeyboardWatch: (() => void) | null = null;
 
   constructor(
     app: App,
@@ -47,12 +48,15 @@ export class PocketActionModal extends Modal {
   onOpen(): void {
     this.setTitle(this.summary.pocket.name);
     this.containerEl.addClass("finplans-modal-container");
-    attachKeyboardAwareLayout(this.containerEl);
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
     this.modalEl.addClass("finplans-modal");
     this.renderBody();
   }
 
   onClose(): void {
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = null;
     this.contentEl.empty();
   }
 

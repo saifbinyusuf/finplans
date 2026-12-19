@@ -1,20 +1,71 @@
+import { computeScrollTargetTop } from "../logic/keyboard";
 import { expandMoneyShorthand } from "../logic/money";
+import { waitForKeyboardSettle } from "./keyboardLayout";
 
 /**
- * Scrolls an input's containing field smoothly into the visible viewport after
- * the mobile on-screen keyboard finishes animating up.
+ * Scrolls an input's containing field into the visible area of its scroll
+ * container once the mobile on-screen keyboard settles.
  */
 export function attachKeyboardSafeFocus(
   input: HTMLElement,
   scrollTarget?: HTMLElement
 ): void {
+  let cancelPending: (() => void) | null = null;
+
   input.addEventListener("focus", () => {
-    const target = scrollTarget ?? input.closest(".finplans-field") ?? input;
-    window.setTimeout(() => {
-      if (target && target.instanceOf(HTMLElement)) {
-        target.scrollIntoView({ behavior: "smooth", block: "center" });
+    cancelPending?.();
+    cancelPending = waitForKeyboardSettle(input, (snapshot) => {
+      cancelPending = null;
+      if (!input.isConnected || input.doc.activeElement !== input) {
+        return;
       }
-    }, 250);
+
+      const target =
+        scrollTarget ??
+        input.closest(".finplans-field, .finplans-setup-row, .finplans-setting-row") ??
+        input;
+      const scrollContainer = input.closest(".finplans-scroll, .modal-content");
+
+      if (
+        scrollContainer &&
+        scrollContainer.instanceOf(HTMLElement) &&
+        target.instanceOf(HTMLElement)
+      ) {
+        const containerRect = scrollContainer.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const visibleTop = snapshot.vvOffsetTop;
+        const visibleBottom = snapshot.measured
+          ? snapshot.vvOffsetTop + snapshot.visibleHeight
+          : containerRect.bottom;
+
+        const nextTop = computeScrollTargetTop({
+          scrollTop: scrollContainer.scrollTop,
+          containerTop: containerRect.top,
+          containerBottom: containerRect.bottom,
+          visibleTop,
+          visibleBottom,
+          targetTop: targetRect.top,
+          targetBottom: targetRect.bottom,
+          margin: 16
+        });
+
+        if (nextTop !== null) {
+          const reduceMotion =
+            window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+          scrollContainer.scrollTo({
+            top: nextTop,
+            behavior: reduceMotion ? "auto" : "smooth"
+          });
+        }
+      } else if (target.instanceOf(HTMLElement)) {
+        target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  });
+
+  input.addEventListener("blur", () => {
+    cancelPending?.();
+    cancelPending = null;
   });
 }
 

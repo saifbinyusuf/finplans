@@ -16,6 +16,7 @@ export interface FundFormConfig {
 /** Focused modal for creating or editing a global fund with an optional target goal. */
 export class FundFormModal extends Modal {
   private isSubmitting = false;
+  private stopKeyboardWatch: (() => void) | null = null;
 
   constructor(
     app: App,
@@ -28,12 +29,15 @@ export class FundFormModal extends Modal {
   onOpen(): void {
     this.setTitle(this.config.title);
     this.containerEl.addClass("finplans-modal-container");
-    attachKeyboardAwareLayout(this.containerEl);
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
     this.modalEl.addClass("finplans-modal");
     this.renderForm();
   }
 
   onClose(): void {
+    this.stopKeyboardWatch?.();
+    this.stopKeyboardWatch = null;
     this.contentEl.empty();
   }
 
