@@ -1,5 +1,4 @@
 const KEYBOARD_MIN_SHRINK = 120;
-const FOCUS_GRACE_MS = 700;
 
 let baselineHeight = 0;
 
@@ -8,55 +7,66 @@ function isTextEntry(el: Element | null): boolean {
 }
 
 /**
- * Keeps a mobile modal docked at the top only while the on-screen keyboard is
- * open. When the keyboard is dismissed (back gesture, "Done", tapping away)
- * the `is-keyboard-open` class is removed so CSS re-centres the modal.
+ * Floats a mobile modal up to the top while a text field is focused (so it
+ * stays visible above the on-screen keyboard), and re-centres it once the
+ * keyboard is observed closing or the field loses focus.
+ *
+ * Fail-safe: if keyboard size changes cannot be detected, the modal simply
+ * stays docked at the top while editing, which is the original behaviour.
  */
 export function attachKeyboardAwareLayout(containerEl: HTMLElement): void {
   const vv = window.visualViewport;
-  let graceUntil = 0;
+  let keyboardSeenOpen = false;
 
   const currentHeight = (): number => vv?.height ?? window.innerHeight;
   baselineHeight = Math.max(baselineHeight, currentHeight(), window.innerHeight);
 
-  const update = (): void => {
+  const setDocked = (docked: boolean): void => {
+    containerEl.toggleClass("is-keyboard-open", docked);
+  };
+
+  const onResize = (): void => {
     if (!containerEl.isConnected) {
       cleanup();
       return;
     }
-    baselineHeight = Math.max(baselineHeight, currentHeight());
-    const focused = isTextEntry(activeDocument.activeElement);
-    const shrunk = currentHeight() < baselineHeight - KEYBOARD_MIN_SHRINK;
-    const inGrace = Date.now() < graceUntil;
-    containerEl.toggleClass("is-keyboard-open", focused && (shrunk || inGrace));
-    // Space the (bottom-anchored) sheet needs to clear an overlaying keyboard.
-    const inset = vv
-      ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
-      : 0;
-    containerEl.setCssProps({
-      "--finplans-kb": `${inset}px`,
-      "--finplans-vvh": `${Math.round(currentHeight())}px`,
-    });
+    const height = currentHeight();
+    baselineHeight = Math.max(baselineHeight, height);
+    const shrunk = height < baselineHeight - KEYBOARD_MIN_SHRINK;
+    if (shrunk) {
+      keyboardSeenOpen = true;
+      setDocked(true);
+    } else if (keyboardSeenOpen) {
+      // Keyboard was open and has now been dismissed.
+      keyboardSeenOpen = false;
+      setDocked(false);
+    }
   };
 
   const onFocusIn = (): void => {
-    graceUntil = Date.now() + FOCUS_GRACE_MS;
-    update();
-    window.setTimeout(update, FOCUS_GRACE_MS + 50);
+    if (isTextEntry(activeDocument.activeElement)) {
+      setDocked(true);
+    }
   };
+
   const onFocusOut = (): void => {
-    window.setTimeout(update, 50);
+    window.setTimeout(() => {
+      if (!isTextEntry(activeDocument.activeElement)) {
+        keyboardSeenOpen = false;
+        setDocked(false);
+      }
+    }, 80);
   };
 
   const cleanup = (): void => {
-    vv?.removeEventListener("resize", update);
-    window.removeEventListener("resize", update);
+    vv?.removeEventListener("resize", onResize);
+    window.removeEventListener("resize", onResize);
     containerEl.removeEventListener("focusin", onFocusIn);
     containerEl.removeEventListener("focusout", onFocusOut);
   };
 
-  vv?.addEventListener("resize", update);
-  window.addEventListener("resize", update);
+  vv?.addEventListener("resize", onResize);
+  window.addEventListener("resize", onResize);
   containerEl.addEventListener("focusin", onFocusIn);
   containerEl.addEventListener("focusout", onFocusOut);
   // Autofocus may already have happened before listeners were attached.

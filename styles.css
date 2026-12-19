@@ -157,7 +157,7 @@
   z-index: 30;
   background: var(--finplans-card-bg);
   border-top: 1px solid var(--finplans-border);
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 8px;
 }
 
 .finplans-bottom-nav-inner {
@@ -813,7 +813,7 @@
 }
 
 .finplans-pocket-remaining {
-  font-size: 30.6px;
+  font-size: 25.2px;
   font-weight: 700;
   letter-spacing: -0.2px;
   line-height: 1.3;
@@ -1926,44 +1926,3 @@ body.is-mobile .modal-container.finplans-modal-container.is-keyboard-open {
   align-items: flex-start;
 }
 
-/* Mobile bottom sheet: anchored to the bottom, lifts above the keyboard */
-body.is-mobile .modal-container.finplans-modal-container,
-body.is-mobile .modal-container.finplans-modal-container.is-keyboard-open {
-  align-items: flex-end;
-  justify-content: center;
-  padding: 0 0 var(--finplans-kb, 0px);
-  transition: padding-bottom 180ms ease-out;
-}
-
-body.is-mobile .modal-container.finplans-modal-container .finplans-modal {
-  width: 100%;
-  max-width: 100%;
-  margin: 0;
-  border-radius: 16px 16px 0 0;
-  max-height: min(80dvh, calc(var(--finplans-vvh, 100dvh) - 16px));
-  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  animation: finplans-sheet-up 200ms ease-out;
-}
-
-body.is-mobile .modal-container.finplans-modal-container.is-keyboard-open .finplans-modal {
-  padding-bottom: 16px;
-}
-
-@keyframes finplans-sheet-up {
-  from {
-    transform: translateY(24px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body.is-mobile .modal-container.finplans-modal-container,
-  body.is-mobile .modal-container.finplans-modal-container .finplans-modal {
-    transition: none;
-    animation: none;
-  }
-}

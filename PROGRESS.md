@@ -154,3 +154,5 @@ npm run build
 - Hid Obsidian's mobile bottom toolbar while a FinPlans view is active; enlarged Income/Unallocated (+50%) and pocket (+70%) amounts.
 - Mobile modals are now bottom sheets that lift above the keyboard via `src/modals/keyboardLayout.ts` (`--finplans-kb`, `--finplans-vvh`, `is-keyboard-open`), with a short slide-up/padding transition and reduced-motion support.
 - Verification: `npx tsc --noEmit`, `npm run lint`, `npm test` (50/50), `npm run build` all clean.
+- Follow-up: reverted bottom-sheet modals (hid the input behind the keyboard on device); modals again float to the top while a field is focused and re-centre only once the keyboard is observed closing or focus leaves. Pocket amount size set to 90% of the hero value (25.2px).
+- Bottom nav: removed the extra `safe-area-inset-bottom` padding so the bottom gap matches the top gap (6px).
