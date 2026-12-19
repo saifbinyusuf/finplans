@@ -2318,6 +2318,11 @@ button.finplans-plugin-setting-del.is-armed {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .finplans-container,
+  .finplans-modal {
+    --finplans-transition: 0.01ms linear;
+  }
+
   .finplans-pocket-card.is-just-updated {
     animation: none;
   }
@@ -2326,7 +2331,7 @@ button.finplans-plugin-setting-del.is-armed {
   .finplans-container *::before,
   .finplans-modal,
   .finplans-modal * {
-    transition-duration: 0.01ms !important;
+    transition-duration: 0.01ms;
   }
 }
 
@@ -2353,11 +2358,11 @@ button.finplans-plugin-setting-del.is-armed {
 }
 
 /* Hide Obsidian's mobile bottom toolbar while FinPlans is the active view */
-body.is-mobile:has(.workspace-leaf.mod-active .finplans-container) {
+body.is-mobile.finplans-active-view {
   --mobile-navbar-height: 0px;
 }
 
-body.is-mobile:has(.workspace-leaf.mod-active .finplans-container) .mobile-navbar {
+body.is-mobile.finplans-active-view .mobile-navbar {
   display: none;
 }
 

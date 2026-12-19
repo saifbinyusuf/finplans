@@ -193,3 +193,10 @@ npm run build
 - **Label-match hardening (`src/logic/categories.ts`):** Matched `explicitId` against category display labels as well as IDs in `resolveExpenseCategory`.
 - Bumped version to `0.5.2` across `manifest.json`, `package.json`, and `versions.json`.
 - Tests: rewrote `tests/treemap.test.ts` (16 tests) and extended `tests/categories.test.ts` (14 tests). Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (98/98 passed across 8 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-12-19 — `0.5.3` CSS & Obsidian Review Lint Fixes
+- Removed `!important` under `@media (prefers-reduced-motion: reduce)` in `styles.css` by overriding `--finplans-transition: 0.01ms linear;` on `.finplans-container, .finplans-modal`.
+- Replaced `:has(.workspace-leaf.mod-active .finplans-container)` in `styles.css` with a `finplans-active-view` body class synced via `active-leaf-change`, `layout-change`, and `onLayoutReady` in `src/main.ts` (using `this.app.workspace.containerEl.doc.body` for `obsidianmd/prefer-active-doc`, cleaned up on `onunload()`).
+- Extracted `renderFallbackSettings()` in `src/settings.ts` so fallback category controls re-render without directly calling deprecated `this.display()`.
+- Bumped version to `0.5.3` across `manifest.json`, `package.json`, and `versions.json`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (98/98 passed across 8 test files), `npm run build` (`main.js` built cleanly), zero `!important` or `:has(` in `styles.css`.

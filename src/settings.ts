@@ -438,6 +438,10 @@ export class FinPlansSettingTab extends PluginSettingTab {
 
   /** Fallback renderer for Obsidian versions prior to 1.13.0. */
   display(): void {
+    this.renderFallbackSettings();
+  }
+
+  private renderFallbackSettings(): void {
     const { containerEl } = this;
     containerEl.empty();
 
@@ -559,7 +563,7 @@ export class FinPlansSettingTab extends PluginSettingTab {
       .setName("Add category")
       .setDesc("Expenses whose note matches a category name (case-insensitive) count in that category.");
     this.mountAddCategoryControl(addSetting, () => {
-      this.display();
+      this.renderFallbackSettings();
     });
 
     for (const category of categories) {
@@ -568,7 +572,7 @@ export class FinPlansSettingTab extends PluginSettingTab {
         catSetting.setDesc("Default fallback category (cannot be deleted).");
       }
       this.mountCategoryRowControl(catSetting, category, () => {
-        this.display();
+        this.renderFallbackSettings();
       });
     }
 
@@ -576,7 +580,7 @@ export class FinPlansSettingTab extends PluginSettingTab {
       .setName("Default categories")
       .setDesc("Restore the built-in categories. Existing expense files are not modified.");
     this.mountResetCategoriesControl(resetSetting, categories, () => {
-      this.display();
+      this.renderFallbackSettings();
     });
   }
 }

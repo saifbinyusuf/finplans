@@ -72,6 +72,20 @@ export default class FinPlansPlugin extends Plugin {
         }
       })
     );
+
+    this.registerEvent(
+      this.app.workspace.on("active-leaf-change", (leaf) => {
+        this.syncActiveViewBodyClass(leaf);
+      })
+    );
+    this.registerEvent(
+      this.app.workspace.on("layout-change", () => {
+        this.syncActiveViewBodyClass();
+      })
+    );
+    this.app.workspace.onLayoutReady(() => {
+      this.syncActiveViewBodyClass();
+    });
   }
 
   onunload(): void {
@@ -80,6 +94,7 @@ export default class FinPlansPlugin extends Plugin {
       this.refreshTimer = null;
     }
     this.settingTab = null;
+    this.app.workspace.containerEl.doc.body.removeClass("finplans-active-view");
   }
 
   async loadSettings(): Promise<void> {
@@ -158,6 +173,13 @@ export default class FinPlansPlugin extends Plugin {
     }
 
     await workspace.revealLeaf(leaf);
+  }
+
+  private syncActiveViewBodyClass(leaf?: WorkspaceLeaf | null): void {
+    const isActive = leaf !== undefined
+      ? leaf?.view instanceof FinPlansView
+      : this.app.workspace.getActiveViewOfType(FinPlansView) !== null;
+    this.app.workspace.containerEl.doc.body.toggleClass("finplans-active-view", isActive);
   }
 
   private scheduleRefresh(): void {
