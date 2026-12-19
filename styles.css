@@ -755,10 +755,10 @@ body.is-mobile .view-content.finplans-container {
 
 .finplans-expense-map-header {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -766,8 +766,14 @@ body.is-mobile .view-content.finplans-container {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  flex: 1 1 130px;
+  flex: 1 1 auto;
   min-width: 0;
+}
+
+@media (max-width: 319px) {
+  .finplans-expense-map-header {
+    flex-wrap: wrap;
+  }
 }
 
 .finplans-container .finplans-expense-map-title {
@@ -980,7 +986,10 @@ body.is-mobile .view-content.finplans-container {
 }
 
 .finplans-treemap-detail {
-  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
   border-radius: var(--finplans-radius-sm);
   background: var(--finplans-surface-subtle);
   border: 1px solid var(--finplans-border);
@@ -991,54 +1000,64 @@ body.is-mobile .view-content.finplans-container {
   overflow-wrap: anywhere;
 }
 
+.finplans-treemap-detail-main {
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.finplans-treemap-detail-sub {
+  color: var(--text-muted);
+}
+
 .finplans-treemap-detail.is-empty {
   display: none;
 }
 
-/* Tones follow the mockup with WCAG AA contrast across light/dark Obsidian themes. */
-.finplans-treemap-tile.tone-0 {
+/* Tones follow the mockup with WCAG AA contrast across light/dark Obsidian themes.
+   Selectors match `.finplans-container button.finplans-treemap-tile` so specificity beats the base rule. */
+.finplans-container button.finplans-treemap-tile.tone-0 {
   --tile-bg: var(--interactive-accent);
   --tile-fg: var(--text-on-accent);
 }
 
-.finplans-treemap-tile.tone-1 {
-  --tile-bg: color-mix(in oklab, var(--interactive-accent) 22%, var(--finplans-card-bg));
+.finplans-container button.finplans-treemap-tile.tone-1 {
+  --tile-bg: color-mix(in oklab, var(--interactive-accent) 24%, var(--finplans-card-bg));
   --tile-fg: var(--text-normal);
 }
 
-.finplans-treemap-tile.tone-2 {
+.finplans-container button.finplans-treemap-tile.tone-2 {
   --tile-bg: color-mix(in oklab, var(--color-orange, #d97706) 72%, #000);
   --tile-fg: #fff;
 }
 
-.theme-dark .finplans-treemap-tile.tone-2 {
+.theme-dark .finplans-container button.finplans-treemap-tile.tone-2 {
   --tile-bg: color-mix(in oklab, var(--color-orange, #d97706) 62%, #000);
   --tile-fg: #fff;
 }
 
-.finplans-treemap-tile.tone-3 {
+.finplans-container button.finplans-treemap-tile.tone-3 {
   --tile-bg: var(--finplans-error-tint);
   --tile-fg: var(--text-error);
 }
 
-.finplans-treemap-tile.tone-4 {
+.finplans-container button.finplans-treemap-tile.tone-4 {
   --tile-bg: var(--finplans-success-tint);
   --tile-fg: var(--finplans-success);
 }
 
-.finplans-treemap-tile.tone-5 {
-  --tile-bg: var(--finplans-upcoming-tint);
-  --tile-fg: var(--text-accent);
+.finplans-container button.finplans-treemap-tile.tone-5 {
+  --tile-bg: color-mix(in oklab, var(--color-purple, #6366f1) 18%, var(--finplans-card-bg));
+  --tile-fg: var(--color-purple, var(--text-accent));
 }
 
-.finplans-treemap-tile.tone-other {
+.finplans-container button.finplans-treemap-tile.tone-other {
   --tile-bg: var(--background-modifier-border);
   --tile-fg: var(--text-normal);
 }
 
 body.is-mobile .finplans-container button.finplans-expense-map-toggle-btn {
-  min-height: 44px;
-  padding: 8px 12px;
+  min-height: 32px;
+  padding: 6px 10px;
 }
 
 body.is-mobile .finplans-category-setting-row button.finplans-circle-danger-btn {

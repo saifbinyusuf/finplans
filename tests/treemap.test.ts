@@ -2,10 +2,32 @@ import { describe, expect, it } from "vitest";
 import {
   TREEMAP_OTHER_ID,
   buildExpenseTreemap,
+  computeVisualShares,
   formatSharePercent
 } from "../src/logic/treemap";
 
 const item = (id: string, value: number) => ({ id, name: id, value });
+
+describe("computeVisualShares", () => {
+  it("keeps proportions unchanged when floor is 0 or only one tile exists", () => {
+    expect(computeVisualShares([1], 0.1)).toEqual([1]);
+    expect(computeVisualShares([0.97, 0.03], 0)).toEqual([0.97, 0.03]);
+  });
+
+  it("floors 2-tile splits at 18% and sums to 1", () => {
+    const shares = computeVisualShares([0.97, 0.03], 0.1);
+    expect(shares[0]).toBeCloseTo(0.82, 6);
+    expect(shares[1]).toBeCloseTo(0.18, 6);
+  });
+
+  it("floors small slices in multi-tile splits while preserving total sum of 1", () => {
+    const shares = computeVisualShares([0.94, 0.03, 0.03], 0.1);
+    expect(shares[0]).toBeCloseTo(0.8, 6);
+    expect(shares[1]).toBeCloseTo(0.1, 6);
+    expect(shares[2]).toBeCloseTo(0.1, 6);
+    expect(shares.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+  });
+});
 
 describe("buildExpenseTreemap", () => {
   it("returns no tiles when nothing was spent", () => {
@@ -20,15 +42,18 @@ describe("buildExpenseTreemap", () => {
     expect(tiles[0]).toMatchObject({ x: 0, y: 0, w: 100, h: 100, percentLabel: "100%" });
   });
 
-  it("makes each tile's area proportional to its share and tiles the box exactly", () => {
-    const { tiles } = buildExpenseTreemap([
-      item("groceries", 32_000),
-      item("rent", 25_000),
-      item("eat", 16_000),
-      item("gifts", 12_000),
-      item("sadaqah", 8_000),
-      item("transport", 7_000)
-    ]);
+  it("keeps exact area proportionality when minVisualShare is 0 and tiles the box exactly", () => {
+    const { tiles } = buildExpenseTreemap(
+      [
+        item("groceries", 32_000),
+        item("rent", 25_000),
+        item("eat", 16_000),
+        item("gifts", 12_000),
+        item("sadaqah", 8_000),
+        item("transport", 7_000)
+      ],
+      { minVisualShare: 0 }
+    );
     let areaSum = 0;
     for (const tile of tiles) {
       const area = (tile.w * tile.h) / 10_000;
@@ -48,26 +73,97 @@ describe("buildExpenseTreemap", () => {
     expect(tiles[0]).toMatchObject({ x: 0, y: 0 });
   });
 
-  it("merges tiny buckets into Other", () => {
-    const { tiles } = buildExpenseTreemap([
-      item("a", 80_000),
-      item("b", 15_000),
-      item("c", 2_000),
-      item("d", 3_000)
-    ]);
-    const other = tiles.find((t) => t.isOther);
-    expect(other).toMatchObject({ id: TREEMAP_OTHER_ID, name: "Other", value: 5_000 });
-    expect(tiles.map((t) => t.id)).not.toContain("c");
-    expect(tiles.map((t) => t.id)).not.toContain("d");
+  it("gives a 3% tile a full-width readable horizontal bar while preserving real percentages", () => {
+    const { tiles } = buildExpenseTreemap(
+      [item("others", 97_000), item("sadaqah", 3_000)],
+      { otherId: "others", otherLabel: "Others" }
+    );
+    const others = tiles.find((t) => t.id === "others");
+    const sadaqah = tiles.find((t) => t.id === "sadaqah");
+    expect(others).toMatchObject({
+      percentLabel: "97%",
+      isOther: true,
+      w: 100,
+      h: 82
+    });
+    expect(sadaqah).toMatchObject({
+      percentLabel: "3%",
+      isOther: false,
+      size: "sm",
+      wide: true,
+      w: 100,
+      h: 18
+    });
   });
 
-  it("keeps a lone small bucket under its own name", () => {
-    const { tiles } = buildExpenseTreemap([item("a", 98_000), item("tiny", 2_000)]);
-    expect(tiles.map((t) => t.id).sort()).toEqual(["a", "tiny"]);
+  it("keeps two 3% tiles visibly readable side by side", () => {
+    const { tiles } = buildExpenseTreemap(
+      [item("others", 94_000), item("sadaqah", 3_000), item("groceries", 3_000)],
+      { otherId: "others", otherLabel: "Others" }
+    );
+    expect(tiles).toHaveLength(3);
+    for (const tile of tiles) {
+      expect(tile.size).not.toBe("xs");
+    }
+    const sadaqah = tiles.find((t) => t.id === "sadaqah");
+    expect(sadaqah?.w).toBeCloseTo(50, 6);
+    expect(sadaqah?.h).toBeCloseTo(20, 6);
+  });
+
+  it("strictly merges all < 3% items into Others/Other with itemized amounts", () => {
+    const catResult = buildExpenseTreemap(
+      [
+        item("others", 96_000),
+        item("groceries", 2_400),
+        item("medical", 1_000),
+        item("transport", 600)
+      ],
+      { otherId: "others", otherLabel: "Others" }
+    );
+    expect(catResult.tiles).toHaveLength(1);
+    expect(catResult.tiles[0]).toMatchObject({
+      id: "others",
+      name: "Others",
+      value: 100_000,
+      percentLabel: "100%",
+      isOther: true,
+      directOtherValue: 96_000,
+      mergedNames: ["groceries", "medical", "transport"],
+      mergedItems: [
+        { name: "groceries", value: 2_400 },
+        { name: "medical", value: 1_000 },
+        { name: "transport", value: 600 }
+      ]
+    });
+
+    const pocketResult = buildExpenseTreemap([item("rent", 98_000), item("coffee", 2_000)]);
+    expect(pocketResult.tiles).toHaveLength(2);
+    expect(pocketResult.tiles.find((t) => t.isOther)).toMatchObject({
+      id: TREEMAP_OTHER_ID,
+      name: "Other",
+      value: 2_000,
+      percentLabel: "2%",
+      directOtherValue: 0,
+      mergedItems: [{ name: "coffee", value: 2_000 }],
+      h: 18
+    });
+  });
+
+  it("keeps the 7th item under its own name when all 7 items are >= 3%", () => {
+    const { tiles } = buildExpenseTreemap([
+      item("a", 20),
+      item("b", 18),
+      item("c", 16),
+      item("d", 14),
+      item("e", 12),
+      item("f", 10),
+      item("g", 10)
+    ]);
+    expect(tiles).toHaveLength(7);
     expect(tiles.some((t) => t.isOther)).toBe(false);
   });
 
-  it("caps the tile count and folds the rest into Other", () => {
+  it("caps the tile count at maxTiles and folds overflow into Other", () => {
     const inputs = Array.from({ length: 12 }, (_, i) => item(`p${i}`, 10_000 - i));
     const { tiles } = buildExpenseTreemap(inputs, { maxTiles: 5, minShare: 0 });
     expect(tiles).toHaveLength(5);
@@ -76,33 +172,8 @@ describe("buildExpenseTreemap", () => {
     expect(sum).toBe(inputs.reduce((s, t) => s + t.value, 0));
   });
 
-  it("assigns dimension-aware size classes, wide flag, and ranks", () => {
-    const { tiles } = buildExpenseTreemap([item("a", 60), item("b", 30), item("c", 10)], {
-      minShare: 0
-    });
-    expect(tiles.map((t) => t.size)).toEqual(["lg", "lg", "sm"]);
-    expect(tiles.map((t) => t.rank)).toEqual([0, 1, 2]);
-
-    const equal5 = buildExpenseTreemap(
-      [item("a", 20), item("b", 20), item("c", 20), item("d", 20), item("e", 20)],
-      { minShare: 0 }
-    );
-    // 5th tile is only ~76px tall at 246px map height, so it downgrades from lg to md
-    expect(equal5.tiles[4]?.size).toBe("md");
-
-    const flatTen = buildExpenseTreemap(
-      [item("a", 45), item("b", 45), item("c", 10)],
-      { minShare: 0 }
-    );
-    expect(flatTen.tiles.find((t) => t.id === "c")).toMatchObject({ size: "sm", wide: true });
-
-    const squareSmall = buildExpenseTreemap(
-      [item("a", 60), item("b", 32), item("c", 4), item("d", 4)],
-      { minShare: 0 }
-    );
-    expect(squareSmall.tiles.find((t) => t.id === "c")).toMatchObject({ size: "sm", wide: false });
-
-    const mockup = buildExpenseTreemap([
+  it("lays out the mockup distribution horizontally with zero xs tiles", () => {
+    const { tiles } = buildExpenseTreemap([
       item("groceries", 32),
       item("rent", 25),
       item("eat", 16),
@@ -110,7 +181,14 @@ describe("buildExpenseTreemap", () => {
       item("sadaqah", 8),
       item("other", 7)
     ]);
-    expect(mockup.tiles.some((t) => t.wide)).toBe(true);
+    for (const tile of tiles) {
+      expect(tile.size).not.toBe("xs");
+    }
+    const topLeft = tiles.find((t) => t.id === "groceries");
+    const topRight = tiles.find((t) => t.id === "rent");
+    expect(topLeft?.y).toBe(0);
+    expect(topRight?.y).toBe(0);
+    expect(topLeft?.h).toBeCloseTo(topRight?.h ?? -1, 6);
   });
 
   it("folds explicit otherId together with tiny and overflow buckets into a single tile", () => {
@@ -120,11 +198,11 @@ describe("buildExpenseTreemap", () => {
         item("rent", 25_000),
         item("eat-outs", 15_000),
         item("others", 12_000),
-        item("tiny-a", 3_000),
-        item("tiny-b", 2_000),
+        item("tiny-a", 2_500),
+        item("tiny-b", 2_500),
         item("overflow", 3_000)
       ],
-      { otherId: "others", otherLabel: "Others", maxTiles: 4, minShare: 0.04 }
+      { otherId: "others", otherLabel: "Others", maxTiles: 4, minShare: 0.03 }
     );
 
     const othersTiles = tiles.filter((t) => t.isOther);
@@ -133,27 +211,15 @@ describe("buildExpenseTreemap", () => {
       id: "others",
       name: "Others",
       value: 20_000,
-      mergedNames: ["overflow", "tiny-a", "tiny-b"]
+      directOtherValue: 12_000,
+      mergedNames: ["overflow", "tiny-a", "tiny-b"],
+      mergedItems: [
+        { name: "overflow", value: 3_000 },
+        { name: "tiny-a", value: 2_500 },
+        { name: "tiny-b", value: 2_500 }
+      ]
     });
     expect(tiles.map((t) => t.id).sort()).toEqual(["eat-outs", "groceries", "others", "rent"]);
-  });
-
-  it("never collapses all named buckets into Others 100% when untagged spending dominates", () => {
-    const single = buildExpenseTreemap(
-      [item("others", 97_000), item("groceries", 3_000)],
-      { otherId: "others", otherLabel: "Others" }
-    );
-    expect(single.tiles.map((t) => t.id).sort()).toEqual(["groceries", "others"]);
-
-    const multi = buildExpenseTreemap(
-      [item("others", 96_000), item("groceries", 2_500), item("transport", 1_500)],
-      { otherId: "others", otherLabel: "Others" }
-    );
-    expect(multi.tiles.map((t) => t.id).sort()).toEqual(["groceries", "others"]);
-    expect(multi.tiles.find((t) => t.id === "others")).toMatchObject({
-      value: 97_500,
-      mergedNames: ["transport"]
-    });
   });
 
   it("keeps a lone explicit otherId entry marked as isOther", () => {
@@ -165,17 +231,10 @@ describe("buildExpenseTreemap", () => {
       isOther: true,
       name: "Others",
       rank: -1,
+      directOtherValue: 10_000,
+      mergedItems: [],
       mergedNames: []
     });
-  });
-
-  it("still keeps a lone small non-other bucket under its own name when others is absent", () => {
-    const { tiles } = buildExpenseTreemap(
-      [item("groceries", 98_000), item("transport", 2_000)],
-      { otherId: "others", otherLabel: "Others" }
-    );
-    expect(tiles.map((t) => t.id).sort()).toEqual(["groceries", "transport"]);
-    expect(tiles.some((t) => t.isOther)).toBe(false);
   });
 });
 

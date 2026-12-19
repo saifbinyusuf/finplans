@@ -146,8 +146,12 @@ export function resolveExpenseCategory(
 
   const explicitId = expense.category?.normalize("NFC").trim();
   if (explicitId && explicitId.toLowerCase() !== OTHERS_CATEGORY_ID) {
-    const explicitKey = explicitId.toLowerCase();
-    const active = categories.find((cat) => cat.id.normalize("NFC").toLowerCase() === explicitKey);
+    const explicitKey = normalizeLabelWhitespace(explicitId).toLowerCase();
+    const active = categories.find(
+      (cat) =>
+        cat.id.normalize("NFC").toLowerCase() === explicitKey ||
+        normalizeLabelWhitespace(cat.label).toLowerCase() === explicitKey
+    );
     if (active) {
       return active;
     }

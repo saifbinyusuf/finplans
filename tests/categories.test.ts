@@ -116,6 +116,10 @@ describe("findCategoryByNote & resolveExpenseCategory", () => {
     expect(
       resolveExpenseCategory({ category: "medical", note: "Groceries" }, defaults).id
     ).toBe("medical");
+    // Also matches hand-edited frontmatter containing a category display label
+    expect(
+      resolveExpenseCategory({ category: "Eat-outs", note: "Groceries" }, defaults).id
+    ).toBe("eat-outs");
   });
 
   it("matches note when category is others or missing", () => {

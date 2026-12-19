@@ -24,6 +24,10 @@ export interface TreemapTile {
   wide: boolean;
   /** True for the merged "Other"/"Others" bucket. */
   isOther: boolean;
+  /** Direct amount tagged explicitly as `otherId` (before absorbing `< minShare` items). */
+  directOtherValue: MinorUnits;
+  /** Overflow/tiny buckets absorbed into this tile, sorted descending by value. */
+  mergedItems: ReadonlyArray<{ name: string; value: MinorUnits }>;
   /** Names of overflow/tiny buckets absorbed into this tile (empty for non-other tiles). */
   mergedNames: string[];
   /** Rank among non-other tiles (0 = largest); used to pick a colour tone. */
@@ -40,13 +44,18 @@ export interface TreemapResult {
 }
 
 export interface TreemapOptions {
-  /** Buckets below this share of total are merged into "Other" (default 4%). */
+  /** Buckets strictly below this share of total are merged into "Other"/"Others" (default 3%). */
   minShare?: number;
+  /**
+   * Minimum visual area share for kept tiles so small categories stay readable on mobile
+   * (default 0.10; 2-tile splits floor at 0.18). Pass `0` for strict mathematical area proportionality.
+   */
+  minVisualShare?: number;
   /** Maximum tiles including "Other" (default 7). */
   maxTiles?: number;
-  /** Virtual layout width; only the ratio to `height` matters (default 100). */
+  /** Virtual layout width; default 70 (portrait) produces horizontal-first readable bars. */
   width?: number;
-  /** Virtual layout height (default 70). */
+  /** Virtual layout height (default 100). */
   height?: number;
   /** Label used for the merged bucket (default "Other"). */
   otherLabel?: string;
@@ -59,7 +68,8 @@ export const TREEMAP_OTHER_ID = "__other__";
 interface Slot {
   source: TreemapInput;
   isOther: boolean;
-  mergedNames: string[];
+  directOtherValue: MinorUnits;
+  mergedItems: ReadonlyArray<{ name: string; value: MinorUnits }>;
   area: number;
 }
 
@@ -116,7 +126,7 @@ function squarify(slots: Slot[], x: number, y: number, w: number, h: number): Pl
     const rowArea = rowAreas.reduce((a, b) => a + b, 0);
     const isLast = rest.length === 0;
 
-    if (cw >= ch) {
+    if (cw > ch) {
       // Column on the left, items stacked top-to-bottom.
       const colW = isLast ? cw : rowArea / ch;
       let oy = cy;
@@ -186,20 +196,68 @@ export function formatSharePercent(share: number): string {
 }
 
 /**
- * Builds a proportional treemap: each tile's area is its share of total spending.
- * Buckets with no spending are dropped; small buckets are merged into "Other".
- * Rectangles are returned as percentages of the map box, so any container whose
- * aspect ratio roughly matches `width:height` keeps true area proportions
- * (axis scaling preserves area ratios in any case).
+ * Water-filling visual floor: raises tiny tiles to a comfortable readable share
+ * while proportionally rescaling larger tiles so all visual shares still sum to 1.
+ */
+export function computeVisualShares(shares: number[], baseFloor: number): number[] {
+  const n = shares.length;
+  if (n <= 1 || baseFloor <= 0) {
+    return shares.slice();
+  }
+
+  const effectiveFloor = n === 2 ? Math.max(baseFloor, 0.18) : Math.min(baseFloor, 0.52 / n);
+  const visual = shares.slice();
+  const locked = new Array<boolean>(n).fill(false);
+
+  for (let pass = 0; pass < n; pass++) {
+    let lockedSum = 0;
+    let freeSum = 0;
+    for (let i = 0; i < n; i++) {
+      if (locked[i]) {
+        lockedSum += visual[i] ?? 0;
+      } else {
+        freeSum += shares[i] ?? 0;
+      }
+    }
+    const rem = Math.max(0, 1 - lockedSum);
+    let newlyLocked = false;
+    for (let i = 0; i < n; i++) {
+      if (locked[i]) {
+        continue;
+      }
+      const raw = shares[i] ?? 0;
+      const scaled = freeSum > 0 ? (raw / freeSum) * rem : rem / n;
+      if (scaled < effectiveFloor - 1e-9) {
+        visual[i] = effectiveFloor;
+        locked[i] = true;
+        newlyLocked = true;
+      } else {
+        visual[i] = scaled;
+      }
+    }
+    if (!newlyLocked) {
+      break;
+    }
+  }
+
+  return visual;
+}
+
+/**
+ * Builds a visibility-first treemap (horizontal-first layout with a comfortable visual floor
+ * for tiles `>= minShare`). Buckets strictly below `minShare` (default 3%) merge into "Other"/"Others".
+ * Real percentages and exact amounts are always preserved on labels.
+ * Pass `minVisualShare: 0` for strict mathematical area proportionality.
  */
 export function buildExpenseTreemap(
   inputs: TreemapInput[],
   options: TreemapOptions = {}
 ): TreemapResult {
-  const minShare = options.minShare ?? 0.04;
+  const minShare = options.minShare ?? 0.03;
+  const minVisualShare = options.minVisualShare ?? 0.1;
   const maxTiles = Math.max(2, options.maxTiles ?? 7);
-  const width = options.width ?? 100;
-  const height = options.height ?? 70;
+  const width = options.width ?? 70;
+  const height = options.height ?? 100;
   const otherLabel = options.otherLabel ?? "Other";
   const otherId = options.otherId;
 
@@ -232,45 +290,42 @@ export function buildExpenseTreemap(
     }
   }
 
-  // Never collapse all named buckets into "Others 100%" when untagged spending dominates.
-  if (kept.length === 0 && overflowMerged.length > 0) {
-    const largest = overflowMerged.shift();
-    if (largest) {
-      kept.push(largest);
-    }
-  }
-
-  // A lone leftover without an explicit `otherId` bucket keeps its own name.
-  if (explicitOther === null && overflowMerged.length === 1) {
-    const lone = overflowMerged.pop();
-    if (lone) {
-      kept.push(lone);
-    }
+  // Only avoid renaming a lone >= minShare overflow item when no explicit other bucket exists.
+  const loneOverflow = overflowMerged.length === 1 ? overflowMerged[0] : undefined;
+  if (explicitOther === null && loneOverflow && loneOverflow.value / total >= minShare) {
+    kept.push(loneOverflow);
+    overflowMerged.length = 0;
   }
 
   const slots: Slot[] = kept.map((source) => ({
     source,
     isOther: false,
-    mergedNames: [],
+    directOtherValue: 0,
+    mergedItems: [],
     area: 0
   }));
   if (explicitOther !== null || overflowMerged.length > 0) {
+    const directOtherValue = explicitOther?.value ?? 0;
     const overflowValue = overflowMerged.reduce((sum, item) => sum + item.value, 0);
-    const otherValue = (explicitOther?.value ?? 0) + overflowValue;
+    const otherValue = directOtherValue + overflowValue;
+    const mergedItems = overflowMerged.map((item) => ({ name: item.name, value: item.value }));
     slots.push({
       source: { id: otherId ?? TREEMAP_OTHER_ID, name: otherLabel, value: otherValue },
       isOther: true,
-      mergedNames: overflowMerged.map((item) => item.name),
+      directOtherValue,
+      mergedItems,
       area: 0
     });
   }
 
-  // "Other" is positioned by value like everything else, so re-sort for squarify.
+  // "Other" is positioned by real value like everything else, then areas get optional visual flooring.
   slots.sort((a, b) => b.source.value - a.source.value);
+  const realShares = slots.map((slot) => slot.source.value / total);
+  const visualShares = computeVisualShares(realShares, minVisualShare);
   const boxArea = width * height;
-  for (const slot of slots) {
-    slot.area = (slot.source.value / total) * boxArea;
-  }
+  slots.forEach((slot, i) => {
+    slot.area = (visualShares[i] ?? 0) * boxArea;
+  });
 
   const placed = squarify(slots, 0, 0, width, height);
   let rank = 0;
@@ -288,7 +343,9 @@ export function buildExpenseTreemap(
       size: layout.size,
       wide: layout.wide,
       isOther: slot.isOther,
-      mergedNames: slot.mergedNames,
+      directOtherValue: slot.directOtherValue,
+      mergedItems: slot.mergedItems,
+      mergedNames: slot.mergedItems.map((item) => item.name),
       rank: slot.isOther ? -1 : rank++,
       x: (x / width) * 100,
       y: (y / height) * 100,

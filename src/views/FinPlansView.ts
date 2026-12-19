@@ -1457,17 +1457,20 @@ export class FinPlansView extends ItemView {
 
     const tileButtons = new Map<string, HTMLButtonElement>();
 
-    const syncDetail = (text: string | null): void => {
+    const syncDetail = (mainText: string | null, subText: string | null = null): void => {
       for (const [id, btn] of tileButtons.entries()) {
         const selected = id === selectedTileId;
         btn.toggleClass("is-selected", selected);
         btn.setAttr("aria-pressed", selected ? "true" : "false");
       }
-      if (text) {
-        detailEl.setText(text);
+      detailEl.empty();
+      if (mainText) {
+        detailEl.createDiv({ cls: "finplans-treemap-detail-main", text: mainText });
+        if (subText) {
+          detailEl.createDiv({ cls: "finplans-treemap-detail-sub", text: subText });
+        }
         detailEl.removeClass("is-empty");
       } else {
-        detailEl.setText("");
         detailEl.addClass("is-empty");
       }
     };
@@ -1507,7 +1510,18 @@ export class FinPlansView extends ItemView {
         const includedSuffix = tile.mergedNames.length > 0
           ? ` (incl. ${tile.mergedNames.join(", ")})`
           : "";
-        const fullSummary = `${tile.name}: ${tile.percentLabel} · ${exactAmount}${includedSuffix}`;
+        const mainSummary = `${tile.name}: ${tile.percentLabel} · ${exactAmount}`;
+        let breakdownSummary: string | null = null;
+        if (tile.mergedItems.length > 0) {
+          const parts: string[] = [];
+          if (tile.directOtherValue > 0) {
+            parts.push(`Uncategorized ${formatMoney(tile.directOtherValue, exactFormat)}`);
+          }
+          for (const absorbed of tile.mergedItems) {
+            parts.push(`${absorbed.name} ${formatMoney(absorbed.value, exactFormat)}`);
+          }
+          breakdownSummary = parts.join(" · ");
+        }
 
         const cell = map.createDiv({
           cls: "finplans-treemap-cell",
@@ -1529,7 +1543,7 @@ export class FinPlansView extends ItemView {
           cls: tileClasses.join(" "),
           attr: {
             type: "button",
-            title: fullSummary,
+            title: `${mainSummary}${includedSuffix}`,
             "aria-label": `${tile.name}, ${tile.percentLabel}, ${exactAmount}${includedSuffix}`,
             "aria-pressed": "false"
           }
@@ -1541,7 +1555,7 @@ export class FinPlansView extends ItemView {
             syncDetail(null);
           } else {
             selectedTileId = tile.id;
-            syncDetail(fullSummary);
+            syncDetail(mainSummary, breakdownSummary);
           }
         });
 
