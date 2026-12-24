@@ -208,3 +208,9 @@ npm run build
 - Added pure `getDefaultPocketCategory` in `src/logic/categories.ts` with 3 unit test groups in `tests/categories.test.ts` and wired it into `PocketActionModal` so pocket-name matches or the latest expense category pre-select automatically while preserving live note-match override.
 - Bumped version to `0.5.4` across `manifest.json`, `package.json`, and `versions.json`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (101/101 passed across 8 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-12-24 — `0.5.5` Mobile Modal Padding Balance & CSS Lint Fix
+- Tightened mobile `.finplans-modal` header spacing (`padding: 14px 52px 4px`, close button at `top: 6px`, `.modal-content` `padding-top: 8px`) and restored bottom breathing room below pinned submit buttons (`padding: 10px 0 14px` on `.finplans-modal-footer`), reducing total modal height while balancing top and bottom margins.
+- Replaced `column-gap: 8px; row-gap: 2px;` on `.finplans-modal-meta-info` with `gap: 2px 8px;` to eliminate Obsidian's CSS lint `"multicolumn"` warning.
+- Bumped version to `0.5.5` across `manifest.json`, `package.json`, and `versions.json`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (101/101 passed across 8 test files), `npm run build` (`main.js` built cleanly).
