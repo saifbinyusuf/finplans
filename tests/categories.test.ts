@@ -6,6 +6,7 @@ import {
   createDefaultExpenseCategories,
   deleteExpenseCategory,
   findCategoryByNote,
+  getDefaultPocketCategory,
   normalizeExpenseCategories,
   resolveExpenseCategory,
   slugifyCategoryId
@@ -228,5 +229,66 @@ describe("aggregateExpensesByCategory", () => {
       categories
     );
     expect(aggregated).toEqual([{ id: "groceries", name: "Groceries", value: 60_000 }]);
+  });
+});
+
+describe("getDefaultPocketCategory", () => {
+  const defaults = createDefaultExpenseCategories();
+
+  it("matches exact pocket name against active categories first", () => {
+    expect(getDefaultPocketCategory("Groceries", [], defaults)).toBe("groceries");
+    expect(
+      getDefaultPocketCategory(
+        "  eat-outs ",
+        [{ category: "medical", note: "Clinic" }],
+        defaults
+      )
+    ).toBe("eat-outs");
+    expect(
+      getDefaultPocketCategory(
+        "Others",
+        [{ category: "medical", note: "Clinic" }],
+        defaults
+      )
+    ).toBe(OTHERS_CATEGORY_ID);
+  });
+
+  it("uses the most recent expense category when pocket name does not match", () => {
+    expect(
+      getDefaultPocketCategory(
+        "Commute",
+        [
+          { category: "transport", note: "Rickshaw" },
+          { category: "medical", note: "Clinic" }
+        ],
+        defaults
+      )
+    ).toBe("transport");
+
+    // Also picks up note-matched categories on the latest expense
+    expect(
+      getDefaultPocketCategory("Daily spend", [{ note: "  Sadaqah " }], defaults)
+    ).toBe("sadaqah");
+  });
+
+  it("falls back to others when latest expense is others, deleted, or pocket is empty", () => {
+    expect(getDefaultPocketCategory("Daily spend", [], defaults)).toBe(OTHERS_CATEGORY_ID);
+    expect(
+      getDefaultPocketCategory(
+        "General",
+        [
+          { category: OTHERS_CATEGORY_ID, note: "Haircut" },
+          { category: "medical", note: "Old pharmacy visit" }
+        ],
+        defaults
+      )
+    ).toBe(OTHERS_CATEGORY_ID);
+    expect(
+      getDefaultPocketCategory(
+        "General",
+        [{ category: "deleted-custom", note: "Misc" }],
+        defaults
+      )
+    ).toBe(OTHERS_CATEGORY_ID);
   });
 });

@@ -1,4 +1,8 @@
-import { attachKeyboardAwareLayout } from "./keyboardLayout";
+import {
+  attachKeyboardAwareLayout,
+  createPinnedModalFooter,
+  nextModalFormId
+} from "./keyboardLayout";
 import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatMonthLabel } from "../logic/budget";
 import { getDefaultFundTargetMonth } from "../logic/funds";
@@ -53,7 +57,7 @@ export class FundActionModal extends Modal {
     this.containerEl.addClass("finplans-modal-container");
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
-    this.modalEl.addClass("finplans-modal");
+    this.modalEl.addClass("finplans-modal", "finplans-modal-pinned");
     this.renderBody();
   }
 
@@ -67,7 +71,9 @@ export class FundActionModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
 
-    const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
+    const bodyEl = contentEl.createDiv({ cls: "finplans-modal-body" });
+
+    const metaRow = bodyEl.createDiv({ cls: "finplans-modal-meta" });
     const metaInfo = metaRow.createDiv({ cls: "finplans-modal-meta-info" });
     metaInfo.createSpan({
       cls: "finplans-modal-badge",
@@ -95,7 +101,7 @@ export class FundActionModal extends Modal {
       });
     }
 
-    const segmented = contentEl.createDiv({ cls: "finplans-segmented finplans-segmented-3" });
+    const segmented = bodyEl.createDiv({ cls: "finplans-segmented finplans-segmented-3" });
     const tabs: Array<{ id: FundActionTab; label: string }> = [
       { id: "move", label: "Move" },
       { id: "deposit", label: "Deposit" },
@@ -119,18 +125,22 @@ export class FundActionModal extends Modal {
     }
 
     if (this.activeTab === "move") {
-      this.renderMoveForm(contentEl);
+      this.renderMoveForm(bodyEl, contentEl);
     } else if (this.activeTab === "deposit") {
-      this.renderDepositForm(contentEl);
+      this.renderDepositForm(bodyEl, contentEl);
     } else {
-      this.renderWithdrawForm(contentEl);
+      this.renderWithdrawForm(bodyEl, contentEl);
     }
   }
 
-  private renderMoveForm(container: HTMLElement): void {
+  private renderMoveForm(container: HTMLElement, modalContentEl: HTMLElement): void {
     const sym = this.moneyFormat.currencySymbol;
     const otherFunds = this.allFunds.filter((f) => f.fund.id !== this.summary.fund.id);
-    const form = container.createEl("form", { cls: "finplans-form" });
+    const formId = nextModalFormId("finplans-fund-move-form");
+    const form = container.createEl("form", {
+      cls: "finplans-form",
+      attr: { id: formId }
+    });
 
     const targetToggle = form.createDiv({ cls: "finplans-segmented" });
     const toMonthBtn = targetToggle.createEl("button", {
@@ -332,15 +342,12 @@ export class FundActionModal extends Modal {
     });
     attachKeyboardSafeFocus(noteInput, noteField);
 
-    const errorEl = form.createDiv({ cls: "finplans-form-error" });
-
     const submitLabel = this.moveTargetKind === "month" ? "Move to month" : "Move to fund";
-    const actions = form.createDiv({ cls: "finplans-modal-actions" });
-    const submitBtn = actions.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: submitLabel,
-      attr: { type: "submit" }
-    });
+    const { errorEl, submitBtn } = createPinnedModalFooter(
+      modalContentEl,
+      formId,
+      submitLabel
+    );
     submitBtn.disabled = destDisabled || noBalance;
 
     if (quickFillBtn) {
@@ -433,9 +440,13 @@ export class FundActionModal extends Modal {
     }
   }
 
-  private renderDepositForm(container: HTMLElement): void {
+  private renderDepositForm(container: HTMLElement, modalContentEl: HTMLElement): void {
     const sym = this.moneyFormat.currencySymbol;
-    const form = container.createEl("form", { cls: "finplans-form" });
+    const formId = nextModalFormId("finplans-fund-deposit-form");
+    const form = container.createEl("form", {
+      cls: "finplans-form",
+      attr: { id: formId }
+    });
 
     const amountField = form.createDiv({ cls: "finplans-field" });
     amountField.createEl("label", {
@@ -495,14 +506,11 @@ export class FundActionModal extends Modal {
     });
     attachKeyboardSafeFocus(noteInput, noteField);
 
-    const errorEl = form.createDiv({ cls: "finplans-form-error" });
-
-    const actions = form.createDiv({ cls: "finplans-modal-actions" });
-    const submitBtn = actions.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: "Deposit",
-      attr: { type: "submit" }
-    });
+    const { errorEl, submitBtn } = createPinnedModalFooter(
+      modalContentEl,
+      formId,
+      "Deposit"
+    );
 
     form.addEventListener("submit", (evt) => {
       evt.preventDefault();
@@ -543,9 +551,13 @@ export class FundActionModal extends Modal {
     }, 0);
   }
 
-  private renderWithdrawForm(container: HTMLElement): void {
+  private renderWithdrawForm(container: HTMLElement, modalContentEl: HTMLElement): void {
     const sym = this.moneyFormat.currencySymbol;
-    const form = container.createEl("form", { cls: "finplans-form" });
+    const formId = nextModalFormId("finplans-fund-withdraw-form");
+    const form = container.createEl("form", {
+      cls: "finplans-form",
+      attr: { id: formId }
+    });
 
     const noBalance = this.summary.balance <= 0;
     if (noBalance) {
@@ -629,14 +641,11 @@ export class FundActionModal extends Modal {
     });
     attachKeyboardSafeFocus(noteInput, noteField);
 
-    const errorEl = form.createDiv({ cls: "finplans-form-error" });
-
-    const actions = form.createDiv({ cls: "finplans-modal-actions" });
-    const submitBtn = actions.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: "Withdraw",
-      attr: { type: "submit" }
-    });
+    const { errorEl, submitBtn } = createPinnedModalFooter(
+      modalContentEl,
+      formId,
+      "Withdraw"
+    );
     submitBtn.disabled = noBalance;
 
     if (quickFillBtn) {

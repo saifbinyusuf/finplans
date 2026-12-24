@@ -1,5 +1,6 @@
 import {
   DEFAULT_EXPENSE_CATEGORIES,
+  type ExpenseCategory,
   type ExpenseCategoryDef,
   type ExpenseEntry,
   type MinorUnits,
@@ -163,6 +164,34 @@ export function resolveExpenseCategory(
   }
 
   return others;
+}
+
+/**
+ * Picks a smart default expense category for a pocket:
+ * 1. Exact case-insensitive match of the pocket name against active categories.
+ * 2. Otherwise the resolved category of the most recently logged expense in this
+ *    pocket (when non-"others").
+ * 3. Fallback to "others".
+ */
+export function getDefaultPocketCategory(
+  pocketName: string,
+  pocketExpenses: ReadonlyArray<Pick<ExpenseEntry, "category" | "note">>,
+  categories: ReadonlyArray<ExpenseCategoryDef>
+): ExpenseCategory {
+  const byName = findCategoryByNote(pocketName, categories);
+  if (byName) {
+    return byName.id;
+  }
+
+  const latest = pocketExpenses[0];
+  if (latest) {
+    const resolved = resolveExpenseCategory(latest, categories);
+    if (resolved.id.toLowerCase() !== OTHERS_CATEGORY_ID) {
+      return resolved.id;
+    }
+  }
+
+  return OTHERS_CATEGORY_ID;
 }
 
 /** Validates and inserts a new category right before the final "Others" entry. */

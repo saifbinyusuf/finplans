@@ -24,7 +24,9 @@ export function attachKeyboardSafeFocus(
         scrollTarget ??
         input.closest(".finplans-field, .finplans-setup-row, .finplans-setting-row") ??
         input;
-      const scrollContainer = input.closest(".finplans-scroll, .modal-content");
+      const scrollContainer = input.closest(
+        ".finplans-scroll, .finplans-modal-body, .modal-content"
+      );
 
       if (
         scrollContainer &&

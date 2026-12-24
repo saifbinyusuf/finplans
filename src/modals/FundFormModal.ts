@@ -1,4 +1,8 @@
-import { attachKeyboardAwareLayout } from "./keyboardLayout";
+import {
+  attachKeyboardAwareLayout,
+  createPinnedModalFooter,
+  nextModalFormId
+} from "./keyboardLayout";
 import { type App, Modal, Notice } from "obsidian";
 import { formatInputAmount, parseMoneyInput } from "../logic/money";
 import type { MinorUnits } from "../types";
@@ -31,7 +35,7 @@ export class FundFormModal extends Modal {
     this.containerEl.addClass("finplans-modal-container");
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
-    this.modalEl.addClass("finplans-modal");
+    this.modalEl.addClass("finplans-modal", "finplans-modal-pinned");
     this.renderForm();
   }
 
@@ -45,7 +49,12 @@ export class FundFormModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
 
-    const form = contentEl.createEl("form", { cls: "finplans-form" });
+    const bodyEl = contentEl.createDiv({ cls: "finplans-modal-body" });
+    const formId = nextModalFormId("finplans-fund-form");
+    const form = bodyEl.createEl("form", {
+      cls: "finplans-form",
+      attr: { id: formId }
+    });
 
     const nameField = form.createDiv({ cls: "finplans-field" });
     nameField.createEl("label", {
@@ -97,17 +106,14 @@ export class FundFormModal extends Modal {
       }
     });
 
-    const errorEl = form.createDiv({ cls: "finplans-form-error" });
-
     const submitLabel = this.config.submitLabel ??
       (this.config.mode === "create" ? "Create fund" : "Save fund");
 
-    const actions = form.createDiv({ cls: "finplans-modal-actions" });
-    const submitBtn = actions.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: submitLabel,
-      attr: { type: "submit" }
-    });
+    const { errorEl, submitBtn } = createPinnedModalFooter(
+      contentEl,
+      formId,
+      submitLabel
+    );
 
     form.addEventListener("submit", (evt) => {
       evt.preventDefault();

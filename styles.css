@@ -1649,6 +1649,10 @@ body.is-mobile button.finplans-plugin-setting-del {
   border-top: 1px solid var(--finplans-border);
 }
 
+.finplans-sticky-footer .finplans-form-error {
+  margin-bottom: 6px;
+}
+
 .finplans-sticky-footer-row {
   display: flex;
   align-items: center;
@@ -1981,8 +1985,13 @@ button.finplans-plugin-setting-del.is-armed {
 
 .finplans-form-error {
   font-size: 12px;
+  line-height: 1.35;
   color: var(--finplans-error);
-  min-height: 1em;
+}
+
+.finplans-hint:empty,
+.finplans-form-error:empty {
+  display: none;
 }
 
 .finplans-empty-state {
@@ -2021,6 +2030,11 @@ button.finplans-plugin-setting-del.is-armed {
   border-radius: var(--finplans-radius-xl);
 }
 
+.finplans-modal.finplans-modal-pinned {
+  display: flex;
+  flex-direction: column;
+}
+
 .finplans-modal .modal-title {
   font-size: 18px;
   font-weight: 700;
@@ -2035,8 +2049,39 @@ button.finplans-plugin-setting-del.is-armed {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scroll-padding-block: 16px;
   padding-bottom: 12px;
+}
+
+.finplans-modal.finplans-modal-pinned .modal-content {
+  gap: 0;
+  overflow: visible;
+  padding-bottom: 0;
+}
+
+.finplans-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-block: 16px;
+  padding: 4px 4px 12px;
+  margin: -4px -4px 0;
+}
+
+.finplans-modal-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--finplans-border);
 }
 
 .finplans-modal-meta {
@@ -2044,7 +2089,7 @@ button.finplans-plugin-setting-del.is-armed {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: var(--finplans-radius-md);
   background: var(--finplans-surface-subtle);
   border: 1px solid var(--finplans-border);
@@ -2052,8 +2097,11 @@ button.finplans-plugin-setting-del.is-armed {
 
 .finplans-modal-meta-info {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 2px;
   min-width: 0;
   flex: 1;
 }
@@ -2150,12 +2198,14 @@ button.finplans-plugin-setting-del.is-armed {
 }
 
 .finplans-category-pills {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   max-height: 132px;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 2px;
+  margin: -2px;
 }
 
 .finplans-modal button.finplans-category-pill {
@@ -2163,6 +2213,7 @@ button.finplans-plugin-setting-del.is-armed {
   height: auto;
   margin: 0;
   white-space: nowrap;
+  flex-shrink: 0;
   line-height: 1.2;
   padding: 6px 12px;
   border-radius: var(--finplans-radius-pill);
@@ -2225,6 +2276,7 @@ button.finplans-plugin-setting-del.is-armed {
   gap: 6px;
   max-height: 280px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .finplans-entry-row {
@@ -2256,6 +2308,13 @@ button.finplans-plugin-setting-del.is-armed {
 }
 
 @media (pointer: coarse) {
+  .finplans-container input.finplans-input:not(.finplans-input-lg),
+  .finplans-modal input.finplans-input:not(.finplans-input-lg),
+  .finplans-container select.finplans-select,
+  .finplans-modal select.finplans-select {
+    font-size: max(1rem, 16px);
+  }
+
   .finplans-container button.finplans-circle-btn {
     width: 40px;
     height: 40px;
@@ -2286,6 +2345,22 @@ button.finplans-plugin-setting-del.is-armed {
 
   .finplans-month-title {
     font-size: 17px;
+  }
+
+  .finplans-category-pills {
+    flex-wrap: nowrap;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 2px 4px;
+    margin: -2px;
+  }
+
+  .finplans-category-pills::-webkit-scrollbar {
+    display: none;
   }
 
   body:not(.is-mobile) .modal-container.finplans-modal-container {
@@ -2412,5 +2487,33 @@ body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input .f
 
 body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input.is-keyboard-open.is-keyboard-measured .finplans-modal {
   max-height: calc(var(--finplans-vvh, 100dvh) - max(20px, env(safe-area-inset-top, 20px)) - 16px);
+}
+
+body.is-mobile .finplans-container input.finplans-input:not(.finplans-input-lg),
+body.is-mobile .finplans-modal input.finplans-input:not(.finplans-input-lg),
+body.is-mobile .finplans-container select.finplans-select,
+body.is-mobile .finplans-modal select.finplans-select {
+  font-size: max(1rem, 16px);
+}
+
+body.is-mobile .finplans-modal-body,
+body.is-mobile .finplans-modal .finplans-form {
+  gap: 10px;
+}
+
+body.is-mobile .finplans-category-pills {
+  flex-wrap: nowrap;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 2px 2px 4px;
+  margin: -2px;
+}
+
+body.is-mobile .finplans-category-pills::-webkit-scrollbar {
+  display: none;
 }
 

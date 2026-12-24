@@ -1,4 +1,8 @@
-import { attachKeyboardAwareLayout } from "./keyboardLayout";
+import {
+  attachKeyboardAwareLayout,
+  createPinnedModalFooter,
+  nextModalFormId
+} from "./keyboardLayout";
 import { type App, Modal, Notice } from "obsidian";
 import { formatInputAmount, parseMoneyInput } from "../logic/money";
 import type { MinorUnits } from "../types";
@@ -55,7 +59,7 @@ export class PocketFormModal extends Modal {
     this.containerEl.addClass("finplans-modal-container");
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
-    this.modalEl.addClass("finplans-modal");
+    this.modalEl.addClass("finplans-modal", "finplans-modal-pinned");
     this.renderForm();
   }
 
@@ -69,7 +73,12 @@ export class PocketFormModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
 
-    const form = contentEl.createEl("form", { cls: "finplans-form" });
+    const bodyEl = contentEl.createDiv({ cls: "finplans-modal-body" });
+    const formId = nextModalFormId("finplans-pocket-form");
+    const form = bodyEl.createEl("form", {
+      cls: "finplans-form",
+      attr: { id: formId }
+    });
 
     const nameField = form.createDiv({ cls: "finplans-field" });
     if (this.config.mode === "amount-only") {
@@ -150,8 +159,6 @@ export class PocketFormModal extends Modal {
       toggleRow.createSpan({ text: "Save as recurring template for future months" });
     }
 
-    const errorEl = form.createDiv({ cls: "finplans-form-error" });
-
     let submitLabel = "Save";
     if (this.config.mode === "add-month-pocket") {
       submitLabel = "Add pocket";
@@ -161,12 +168,11 @@ export class PocketFormModal extends Modal {
       submitLabel = this.config.submitLabel;
     }
 
-    const actions = form.createDiv({ cls: "finplans-modal-actions" });
-    const submitBtn = actions.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: submitLabel,
-      attr: { type: "submit" }
-    });
+    const { errorEl, submitBtn } = createPinnedModalFooter(
+      contentEl,
+      formId,
+      submitLabel
+    );
 
     form.addEventListener("submit", (evt) => {
       evt.preventDefault();

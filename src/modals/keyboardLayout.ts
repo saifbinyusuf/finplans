@@ -28,6 +28,33 @@ export interface KeyboardStateSnapshot {
 
 let baselineHeight = 0;
 let lastViewportWidth = 0;
+let modalFormSeq = 0;
+
+/** Generates a unique HTML form id for associating pinned footer submit buttons. */
+export function nextModalFormId(prefix: string): string {
+  modalFormSeq += 1;
+  return `${prefix}-${modalFormSeq}`;
+}
+
+/** Creates a pinned footer outside the scrolling modal body with an error slot and submit button. */
+export function createPinnedModalFooter(
+  contentEl: HTMLElement,
+  formId: string,
+  submitLabel: string
+): { footerEl: HTMLElement; errorEl: HTMLElement; submitBtn: HTMLButtonElement } {
+  const footerEl = contentEl.createDiv({ cls: "finplans-modal-footer" });
+  const errorEl = footerEl.createDiv({
+    cls: "finplans-form-error",
+    attr: { "aria-live": "polite" }
+  });
+  const actions = footerEl.createDiv({ cls: "finplans-modal-actions" });
+  const submitBtn = actions.createEl("button", {
+    cls: "mod-cta finplans-btn-primary",
+    text: submitLabel,
+    attr: { type: "submit", form: formId }
+  });
+  return { footerEl, errorEl, submitBtn };
+}
 
 function isMobileEnv(doc: Document): boolean {
   return Platform.isMobile || doc.body.hasClass("is-mobile");

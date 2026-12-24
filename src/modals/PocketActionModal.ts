@@ -1,6 +1,10 @@
-import { attachKeyboardAwareLayout } from "./keyboardLayout";
+import {
+  attachKeyboardAwareLayout,
+  createPinnedModalFooter,
+  nextModalFormId
+} from "./keyboardLayout";
 import { type App, Modal, Notice, setIcon } from "obsidian";
-import { findCategoryByNote } from "../logic/categories";
+import { findCategoryByNote, getDefaultPocketCategory } from "../logic/categories";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import {
   DEFAULT_EXPENSE_CATEGORIES,
@@ -34,7 +38,8 @@ export class PocketActionModal extends Modal {
   private activeTab: PocketActionTab = "expense";
   private isSubmitting = false;
   private draftAmount = "";
-  private draftCategory: ExpenseCategory = OTHERS_CATEGORY_ID;
+  private readonly defaultCategory: ExpenseCategory;
+  private draftCategory: ExpenseCategory;
   private categoryManuallyPicked = false;
   private draftNote = "";
   private draftSize: string | null = null;
@@ -48,6 +53,12 @@ export class PocketActionModal extends Modal {
     private readonly categories: ReadonlyArray<ExpenseCategoryDef> = DEFAULT_EXPENSE_CATEGORIES
   ) {
     super(app);
+    this.defaultCategory = getDefaultPocketCategory(
+      summary.pocket.name,
+      summary.expenses,
+      categories
+    );
+    this.draftCategory = this.defaultCategory;
   }
 
   onOpen(): void {
@@ -55,7 +66,7 @@ export class PocketActionModal extends Modal {
     this.containerEl.addClass("finplans-modal-container");
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
-    this.modalEl.addClass("finplans-modal");
+    this.modalEl.addClass("finplans-modal", "finplans-modal-pinned");
     this.renderBody();
   }
 
@@ -69,7 +80,9 @@ export class PocketActionModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
 
-    const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
+    const bodyEl = contentEl.createDiv({ cls: "finplans-modal-body" });
+
+    const metaRow = bodyEl.createDiv({ cls: "finplans-modal-meta" });
     const metaInfo = metaRow.createDiv({ cls: "finplans-modal-meta-info" });
     const remainingText = formatMoney(this.summary.remaining, this.moneyFormat);
     const remainingLabel = metaInfo.createSpan({
@@ -100,7 +113,7 @@ export class PocketActionModal extends Modal {
       });
     }
 
-    const segmented = contentEl.createDiv({ cls: "finplans-segmented" });
+    const segmented = bodyEl.createDiv({ cls: "finplans-segmented" });
     const expenseTabBtn = segmented.createEl("button", {
       cls: this.activeTab === "expense"
         ? "finplans-segmented-btn is-active"
@@ -131,15 +144,19 @@ export class PocketActionModal extends Modal {
     });
 
     if (this.activeTab === "expense") {
-      this.renderAddExpenseForm(contentEl);
+      this.renderAddExpenseForm(bodyEl, contentEl);
     } else {
-      this.renderChangeSizeForm(contentEl);
+      this.renderChangeSizeForm(bodyEl, contentEl);
     }
   }
 
-  private renderAddExpenseForm(container: HTMLElement): void {
+  private renderAddExpenseForm(container: HTMLElement, modalContentEl: HTMLElement): void {
     const sym = this.moneyFormat.currencySymbol;
-    const form = container.createEl("form", { cls: "finplans-form" });
+    const formId = nextModalFormId("finplans-expense-form");
+    const form = container.createEl("form", {
+      cls: "finplans-form",
+      attr: { id: formId }
+    });
 
     const amountField = form.createDiv({ cls: "finplans-field" });
     const amountHeader = amountField.createDiv({ cls: "finplans-field-header-row" });
@@ -219,13 +236,46 @@ export class PocketActionModal extends Modal {
         categoryHint.setText("");
       }
     };
-    const syncCategoryPills = (): void => {
+    const scrollActivePillIntoView = (smooth: boolean): void => {
+      if (!pillsGroup.isConnected || pillsGroup.scrollWidth <= pillsGroup.clientWidth) {
+        return;
+      }
+      const active = pillButtons.find((pill) => pill.id === this.draftCategory);
+      if (!active) {
+        return;
+      }
+      const pillEl = active.el;
+      const left = pillEl.offsetLeft;
+      const right = left + pillEl.offsetWidth;
+      const viewLeft = pillsGroup.scrollLeft;
+      const viewRight = viewLeft + pillsGroup.clientWidth;
+      const pad = 12;
+      const maxScrollLeft = pillsGroup.scrollWidth - pillsGroup.clientWidth;
+      let nextScrollLeft: number | null = null;
+      if (left < viewLeft + pad) {
+        nextScrollLeft = Math.max(0, left - pad);
+      } else if (right > viewRight - pad) {
+        nextScrollLeft = Math.min(maxScrollLeft, right - pillsGroup.clientWidth + pad);
+      }
+      if (nextScrollLeft !== null && Math.abs(nextScrollLeft - viewLeft) >= 1) {
+        const reduceMotion =
+          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+        pillsGroup.scrollTo({
+          left: nextScrollLeft,
+          behavior: smooth && !reduceMotion ? "smooth" : "auto"
+        });
+      }
+    };
+    const syncCategoryPills = (scrollToActive = false): void => {
       for (const pill of pillButtons) {
         const active = pill.id === this.draftCategory;
         pill.el.toggleClass("is-active", active);
         pill.el.setAttr("aria-pressed", active ? "true" : "false");
       }
       syncCategoryHint();
+      if (scrollToActive) {
+        scrollActivePillIntoView(true);
+      }
     };
     for (const cat of this.categories) {
       const btn = pillsGroup.createEl("button", {
@@ -243,7 +293,7 @@ export class PocketActionModal extends Modal {
         this.categoryManuallyPicked = true;
         if (this.draftCategory !== cat.id) {
           this.draftCategory = cat.id;
-          syncCategoryPills();
+          syncCategoryPills(true);
         } else {
           syncCategoryHint();
         }
@@ -251,6 +301,9 @@ export class PocketActionModal extends Modal {
       pillButtons.push({ id: cat.id, el: btn });
     }
     syncCategoryHint();
+    window.requestAnimationFrame(() => {
+      scrollActivePillIntoView(false);
+    });
 
     const noteField = form.createDiv({ cls: "finplans-field" });
     noteField.createEl("label", {
@@ -271,10 +324,10 @@ export class PocketActionModal extends Modal {
       this.draftNote = noteInput.value;
       if (!this.categoryManuallyPicked) {
         const matched = findCategoryByNote(noteInput.value, this.categories);
-        const nextCategory = matched ? matched.id : OTHERS_CATEGORY_ID;
+        const nextCategory = matched ? matched.id : this.defaultCategory;
         if (nextCategory !== this.draftCategory) {
           this.draftCategory = nextCategory;
-          syncCategoryPills();
+          syncCategoryPills(true);
           return;
         }
       }
@@ -282,14 +335,11 @@ export class PocketActionModal extends Modal {
     });
     attachKeyboardSafeFocus(noteInput, noteField);
 
-    const errorEl = form.createDiv({ cls: "finplans-form-error" });
-
-    const actions = form.createDiv({ cls: "finplans-modal-actions" });
-    const submitBtn = actions.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: "Add expense",
-      attr: { type: "submit" }
-    });
+    const { errorEl, submitBtn } = createPinnedModalFooter(
+      modalContentEl,
+      formId,
+      "Add expense"
+    );
 
     if (quickFillBtn) {
       quickFillBtn.addEventListener("click", () => {
@@ -343,9 +393,13 @@ export class PocketActionModal extends Modal {
     }, 0);
   }
 
-  private renderChangeSizeForm(container: HTMLElement): void {
+  private renderChangeSizeForm(container: HTMLElement, modalContentEl: HTMLElement): void {
     const sym = this.moneyFormat.currencySymbol;
-    const form = container.createEl("form", { cls: "finplans-form" });
+    const formId = nextModalFormId("finplans-pocket-size-form");
+    const form = container.createEl("form", {
+      cls: "finplans-form",
+      attr: { id: formId }
+    });
 
     const sizeField = form.createDiv({ cls: "finplans-field" });
     sizeField.createEl("label", {
@@ -383,14 +437,11 @@ export class PocketActionModal extends Modal {
     updatePreview();
     attachMoneyShorthand(sizeInput, sym, updatePreview);
 
-    const errorEl = form.createDiv({ cls: "finplans-form-error" });
-
-    const actions = form.createDiv({ cls: "finplans-modal-actions" });
-    const submitBtn = actions.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: "Save size",
-      attr: { type: "submit" }
-    });
+    const { errorEl, submitBtn } = createPinnedModalFooter(
+      modalContentEl,
+      formId,
+      "Save size"
+    );
 
     form.addEventListener("submit", (evt) => {
       evt.preventDefault();

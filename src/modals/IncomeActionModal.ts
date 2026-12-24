@@ -1,4 +1,8 @@
-import { attachKeyboardAwareLayout } from "./keyboardLayout";
+import {
+  attachKeyboardAwareLayout,
+  createPinnedModalFooter,
+  nextModalFormId
+} from "./keyboardLayout";
 import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatLocalDateTime } from "../logic/budget";
 import { resolveFundDisplayName } from "../logic/funds";
@@ -79,7 +83,7 @@ export class IncomeActionModal extends Modal {
     this.containerEl.addClass("finplans-modal-container");
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
-    this.modalEl.addClass("finplans-modal");
+    this.modalEl.addClass("finplans-modal", "finplans-modal-pinned");
     this.renderBody();
   }
 
@@ -93,9 +97,10 @@ export class IncomeActionModal extends Modal {
     const { contentEl } = this;
     contentEl.empty();
 
+    const bodyEl = contentEl.createDiv({ cls: "finplans-modal-body" });
     const { plan, summary } = this.snapshot;
 
-    const metaRow = contentEl.createDiv({ cls: "finplans-modal-meta" });
+    const metaRow = bodyEl.createDiv({ cls: "finplans-modal-meta" });
     const metaInfo = metaRow.createDiv({ cls: "finplans-modal-meta-info" });
     metaInfo.createSpan({
       cls: "finplans-modal-badge",
@@ -106,7 +111,7 @@ export class IncomeActionModal extends Modal {
       text: `Base: ${formatMoney(plan.baseIncome, this.moneyFormat)}`
     });
 
-    const segmented = contentEl.createDiv({ cls: "finplans-segmented finplans-segmented-3" });
+    const segmented = bodyEl.createDiv({ cls: "finplans-segmented finplans-segmented-3" });
     const tabs: Array<{ id: IncomeActionTab; label: string }> = [
       { id: "add", label: "Add" },
       { id: "move-to-fund", label: "Move to fund" },
@@ -130,21 +135,25 @@ export class IncomeActionModal extends Modal {
     }
 
     if (this.activeTab === "add") {
-      this.renderAddIncomeForm(contentEl);
+      this.renderAddIncomeForm(bodyEl, contentEl);
     } else if (this.activeTab === "move-to-fund") {
-      this.renderMoveToFundForm(contentEl);
+      this.renderMoveToFundForm(bodyEl, contentEl);
     } else {
-      this.renderChangeBaseForm(contentEl);
+      this.renderChangeBaseForm(bodyEl, contentEl);
     }
 
     if (plan.extraIncomes.length > 0 || summary.fundTransactions.length > 0) {
-      this.renderActivityList(contentEl);
+      this.renderActivityList(bodyEl);
     }
   }
 
-  private renderAddIncomeForm(container: HTMLElement): void {
+  private renderAddIncomeForm(container: HTMLElement, modalContentEl: HTMLElement): void {
     const sym = this.moneyFormat.currencySymbol;
-    const form = container.createEl("form", { cls: "finplans-form" });
+    const formId = nextModalFormId("finplans-income-add-form");
+    const form = container.createEl("form", {
+      cls: "finplans-form",
+      attr: { id: formId }
+    });
 
     const amountField = form.createDiv({ cls: "finplans-field" });
     amountField.createEl("label", {
@@ -186,14 +195,11 @@ export class IncomeActionModal extends Modal {
     });
     attachKeyboardSafeFocus(noteInput, noteField);
 
-    const errorEl = form.createDiv({ cls: "finplans-form-error" });
-
-    const actions = form.createDiv({ cls: "finplans-modal-actions" });
-    const submitBtn = actions.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: "Add income",
-      attr: { type: "submit" }
-    });
+    const { errorEl, submitBtn } = createPinnedModalFooter(
+      modalContentEl,
+      formId,
+      "Add income"
+    );
 
     form.addEventListener("submit", (evt) => {
       evt.preventDefault();
@@ -234,7 +240,7 @@ export class IncomeActionModal extends Modal {
     }, 0);
   }
 
-  private renderMoveToFundForm(container: HTMLElement): void {
+  private renderMoveToFundForm(container: HTMLElement, modalContentEl: HTMLElement): void {
     const { funds, summary } = this.snapshot;
     const sym = this.moneyFormat.currencySymbol;
 
@@ -261,7 +267,11 @@ export class IncomeActionModal extends Modal {
       return;
     }
 
-    const form = container.createEl("form", { cls: "finplans-form" });
+    const formId = nextModalFormId("finplans-income-fund-form");
+    const form = container.createEl("form", {
+      cls: "finplans-form",
+      attr: { id: formId }
+    });
 
     const fundField = form.createDiv({ cls: "finplans-field" });
     fundField.createEl("label", {
@@ -366,14 +376,11 @@ export class IncomeActionModal extends Modal {
     });
     attachKeyboardSafeFocus(noteInput, noteField);
 
-    const errorEl = form.createDiv({ cls: "finplans-form-error" });
-
-    const actions = form.createDiv({ cls: "finplans-modal-actions" });
-    const submitBtn = actions.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: "Move to fund",
-      attr: { type: "submit" }
-    });
+    const { errorEl, submitBtn } = createPinnedModalFooter(
+      modalContentEl,
+      formId,
+      "Move to fund"
+    );
 
     if (quickFillBtn) {
       quickFillBtn.addEventListener("click", () => {
@@ -433,10 +440,14 @@ export class IncomeActionModal extends Modal {
     }, 0);
   }
 
-  private renderChangeBaseForm(container: HTMLElement): void {
+  private renderChangeBaseForm(container: HTMLElement, modalContentEl: HTMLElement): void {
     const { plan, summary } = this.snapshot;
     const sym = this.moneyFormat.currencySymbol;
-    const form = container.createEl("form", { cls: "finplans-form" });
+    const formId = nextModalFormId("finplans-income-base-form");
+    const form = container.createEl("form", {
+      cls: "finplans-form",
+      attr: { id: formId }
+    });
 
     const baseField = form.createDiv({ cls: "finplans-field" });
     baseField.createEl("label", {
@@ -472,14 +483,11 @@ export class IncomeActionModal extends Modal {
       });
     }
 
-    const errorEl = form.createDiv({ cls: "finplans-form-error" });
-
-    const actions = form.createDiv({ cls: "finplans-modal-actions" });
-    const submitBtn = actions.createEl("button", {
-      cls: "mod-cta finplans-btn-primary",
-      text: "Save income",
-      attr: { type: "submit" }
-    });
+    const { errorEl, submitBtn } = createPinnedModalFooter(
+      modalContentEl,
+      formId,
+      "Save income"
+    );
 
     form.addEventListener("submit", (evt) => {
       evt.preventDefault();
