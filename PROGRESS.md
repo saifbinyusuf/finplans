@@ -214,3 +214,9 @@ npm run build
 - Replaced `column-gap: 8px; row-gap: 2px;` on `.finplans-modal-meta-info` with `gap: 2px 8px;` to eliminate Obsidian's CSS lint `"multicolumn"` warning.
 - Bumped version to `0.5.5` across `manifest.json`, `package.json`, and `versions.json`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (101/101 passed across 8 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-12-24 — `0.5.6` Mobile Modal Title Centering & Income Activity Scroll Fix
+- Centered `.modal-header` / `.modal-title` explicitly both horizontally (`width: 100%; text-align: center;` with symmetric `56px` inline padding) and vertically (`min-height: 56px; padding: 6px 56px;` aligned with the `top: 6px` close button, `padding-top: 0` on `.modal-content`).
+- Removed nested scrolling on `.finplans-modal-body .finplans-entry-list` (`max-height: none; overflow: visible;`) and dropped `overscroll-behavior: contain` from `.finplans-entry-list` so dragging anywhere on the **Income activity** list smoothly scrolls the modal body up and down.
+- Bumped version to `0.5.6` across `manifest.json`, `package.json`, and `versions.json`.
+- Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (101/101 passed across 8 test files), `npm run build` (`main.js` built cleanly).
