@@ -220,3 +220,11 @@ npm run build
 - Removed nested scrolling on `.finplans-modal-body .finplans-entry-list` (`max-height: none; overflow: visible;`) and dropped `overscroll-behavior: contain` from `.finplans-entry-list` so dragging anywhere on the **Income activity** list smoothly scrolls the modal body up and down.
 - Bumped version to `0.5.6` across `manifest.json`, `package.json`, and `versions.json`.
 - Verification: `npx tsc --noEmit` (0 errors), `npm run lint` (0 warnings/errors), `npm test` (101/101 passed across 8 test files), `npm run build` (`main.js` built cleanly).
+
+### 2026-12-25 — `0.5.7` Obsidian 1.16 Mobile & Native Interface Compatibility
+- Added `icon: "wallet"` to `finplans:open-budget` in `src/main.ts` so the command displays the wallet icon in Obsidian 1.16 mobile **Settings → Interface → Navigation** and toolbars.
+- Scoped `.mobile-navbar` hiding in `styles.css` to `body.is-mobile:not(.has-native-chrome).finplans-active-view` so turning **Native interface** off preserves legacy behavior unchanged, and added Option A top-docked compact 5-tab bar + `--safe-area-inset-*` bottom/FAB/footer/modal spacing strictly under `body.is-mobile.has-native-chrome`.
+- Replaced global `window` viewport/media/RAF lookups with `el.win` in `src/modals/keyboardLayout.ts`, `src/modals/moneyInput.ts`, and `src/modals/PocketActionModal.ts` (keeping `window.setTimeout` / `window.clearTimeout`).
+- Added cross-window safe DOM type guards in `src/dom.ts` replacing deprecated `Node.prototype.instanceOf()` calls (keeping `minAppVersion: "1.7.2"`).
+- Updated `obsidian` to `1.16.0` (`eslint-plugin-obsidianmd` at `0.6.0`), set up live workspace skills (`.agents/skills/obsidian-live-docs/SKILL.md`, `.agents/skills/finplans-live-test/SKILL.md`), and verified all 4 checks (`npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run build`) plus live `ObsidianDevVault` desktop, legacy mobile, and simulated `has-native-chrome` screenshots.
+- Bumped version to `0.5.7` across `manifest.json`, `package.json`, `package-lock.json`, and `versions.json`.

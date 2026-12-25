@@ -1,4 +1,5 @@
 import { Platform } from "obsidian";
+import { isHTMLElement } from "../dom";
 import { computeKeyboardMetrics, shouldResetBaseline } from "../logic/keyboard";
 
 const FALLBACK_GRACE_MS = 300;
@@ -102,7 +103,8 @@ function parseInsetPx(raw: string): number | null {
  */
 export function watchKeyboard(targetEl: HTMLElement): () => void {
   const doc = targetEl.doc;
-  const vv = window.visualViewport;
+  const win = targetEl.win;
+  const vv = win.visualViewport;
   let keyboardSeenOpen = false;
   let inFallback = false;
   let fallbackTimer: number | null = null;
@@ -144,7 +146,7 @@ export function watchKeyboard(targetEl: HTMLElement): () => void {
       return;
     }
 
-    const winWidth = window.innerWidth;
+    const winWidth = win.innerWidth;
     if (shouldResetBaseline(lastViewportWidth, winWidth)) {
       baselineHeight = 0;
       keyboardSeenOpen = false;
@@ -156,12 +158,12 @@ export function watchKeyboard(targetEl: HTMLElement): () => void {
     const active = doc.activeElement;
     const hasTextFocus = isTextEntry(active) && targetEl.contains(active);
     const rect = targetEl.getBoundingClientRect();
-    const vvHeight = vv?.height ?? window.innerHeight;
+    const vvHeight = vv?.height ?? win.innerHeight;
     const vvOffsetTop = vv?.offsetTop ?? 0;
 
     const metrics = computeKeyboardMetrics({
       baselineHeight,
-      innerHeight: window.innerHeight,
+      innerHeight: win.innerHeight,
       vvHeight,
       vvOffsetTop,
       containerBottom: rect.bottom,
@@ -186,12 +188,12 @@ export function watchKeyboard(targetEl: HTMLElement): () => void {
         if (!stillFocused) {
           return;
         }
-        const currentVvHeight = vv?.height ?? window.innerHeight;
+        const currentVvHeight = vv?.height ?? win.innerHeight;
         const currentOffsetTop = vv?.offsetTop ?? 0;
         const currentRect = targetEl.getBoundingClientRect();
         const check = computeKeyboardMetrics({
           baselineHeight,
-          innerHeight: window.innerHeight,
+          innerHeight: win.innerHeight,
           vvHeight: currentVvHeight,
           vvOffsetTop: currentOffsetTop,
           containerBottom: currentRect.bottom,
@@ -245,7 +247,7 @@ export function watchKeyboard(targetEl: HTMLElement): () => void {
     clearFallbackTimer();
     vv?.removeEventListener("resize", onViewportChange);
     vv?.removeEventListener("scroll", onViewportChange);
-    window.removeEventListener("resize", onViewportChange);
+    win.removeEventListener("resize", onViewportChange);
     targetEl.removeEventListener("focusin", onFocusIn);
     targetEl.removeEventListener("focusout", onFocusOut);
     clearTargetState(targetEl);
@@ -253,7 +255,7 @@ export function watchKeyboard(targetEl: HTMLElement): () => void {
 
   vv?.addEventListener("resize", onViewportChange);
   vv?.addEventListener("scroll", onViewportChange);
-  window.addEventListener("resize", onViewportChange);
+  win.addEventListener("resize", onViewportChange);
   targetEl.addEventListener("focusin", onFocusIn);
   targetEl.addEventListener("focusout", onFocusOut);
 
@@ -274,12 +276,13 @@ export function getKeyboardSnapshot(el: HTMLElement): KeyboardStateSnapshot {
   const host = el.closest(WATCHED_SELECTOR);
   const measured = host !== null && host.hasClass("is-keyboard-measured");
   const inFallback = host !== null && host.hasClass("is-keyboard-fallback");
-  const vv = window.visualViewport;
-  const visibleHeight = Math.round(vv?.height ?? window.innerHeight);
+  const win = el.win;
+  const vv = win.visualViewport;
+  const visibleHeight = Math.round(vv?.height ?? win.innerHeight);
   const vvOffsetTop = Math.round(vv?.offsetTop ?? 0);
 
   let overlayInset = 0;
-  if (host && host.instanceOf(HTMLElement)) {
+  if (isHTMLElement(host)) {
     const cssVal = parseInsetPx(host.getCssPropertyValue("--finplans-kb-inset"));
     if (cssVal !== null) {
       overlayInset = Math.max(0, Math.round(cssVal));
@@ -311,20 +314,21 @@ export function waitForKeyboardSettle(
     host !== null &&
     (host.hasClass("is-keyboard-measured") || host.hasClass("is-keyboard-fallback"));
 
+  const win = inputEl.win;
   if (alreadySettled) {
     let cancelled = false;
-    const rafId = window.requestAnimationFrame(() => {
+    const rafId = win.requestAnimationFrame(() => {
       if (!cancelled) {
         onSettled(getKeyboardSnapshot(inputEl));
       }
     });
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
+      win.cancelAnimationFrame(rafId);
     };
   }
 
-  const vv = window.visualViewport;
+  const vv = win.visualViewport;
   let finished = false;
   let quietTimer: number | null = null;
   let maxTimer: number | null = null;
@@ -340,7 +344,7 @@ export function waitForKeyboardSettle(
     }
     vv?.removeEventListener("resize", onChange);
     vv?.removeEventListener("scroll", onChange);
-    window.removeEventListener("resize", onChange);
+    win.removeEventListener("resize", onChange);
   };
 
   const finish = (): void => {
@@ -364,7 +368,7 @@ export function waitForKeyboardSettle(
 
   vv?.addEventListener("resize", onChange);
   vv?.addEventListener("scroll", onChange);
-  window.addEventListener("resize", onChange);
+  win.addEventListener("resize", onChange);
   maxTimer = window.setTimeout(finish, SETTLE_MAX_MS);
 
   return () => {

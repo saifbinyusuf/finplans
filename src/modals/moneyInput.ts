@@ -1,3 +1,4 @@
+import { isHTMLElement } from "../dom";
 import { computeScrollTargetTop } from "../logic/keyboard";
 import { expandMoneyShorthand } from "../logic/money";
 import { waitForKeyboardSettle } from "./keyboardLayout";
@@ -28,11 +29,7 @@ export function attachKeyboardSafeFocus(
         ".finplans-scroll, .finplans-modal-body, .modal-content"
       );
 
-      if (
-        scrollContainer &&
-        scrollContainer.instanceOf(HTMLElement) &&
-        target.instanceOf(HTMLElement)
-      ) {
+      if (isHTMLElement(scrollContainer) && isHTMLElement(target)) {
         const containerRect = scrollContainer.getBoundingClientRect();
         const targetRect = target.getBoundingClientRect();
         const visibleTop = snapshot.vvOffsetTop;
@@ -53,13 +50,13 @@ export function attachKeyboardSafeFocus(
 
         if (nextTop !== null) {
           const reduceMotion =
-            window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+            input.win.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
           scrollContainer.scrollTo({
             top: nextTop,
             behavior: reduceMotion ? "auto" : "smooth"
           });
         }
-      } else if (target.instanceOf(HTMLElement)) {
+      } else if (isHTMLElement(target)) {
         target.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
     });

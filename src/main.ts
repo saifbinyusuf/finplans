@@ -36,6 +36,7 @@ export default class FinPlansPlugin extends Plugin {
     this.addCommand({
       id: "open-budget",
       name: "Open monthly budget",
+      icon: "wallet",
       callback: () => {
         void this.activateView();
       }

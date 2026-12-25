@@ -259,7 +259,7 @@ export class PocketActionModal extends Modal {
       }
       if (nextScrollLeft !== null && Math.abs(nextScrollLeft - viewLeft) >= 1) {
         const reduceMotion =
-          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+          pillsGroup.win.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
         pillsGroup.scrollTo({
           left: nextScrollLeft,
           behavior: smooth && !reduceMotion ? "smooth" : "auto"
@@ -301,7 +301,7 @@ export class PocketActionModal extends Modal {
       pillButtons.push({ id: cat.id, el: btn });
     }
     syncCategoryHint();
-    window.requestAnimationFrame(() => {
+    pillsGroup.win.requestAnimationFrame(() => {
       scrollActivePillIntoView(false);
     });
 

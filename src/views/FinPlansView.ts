@@ -1,4 +1,11 @@
 import { ItemView, Menu, Notice, type WorkspaceLeaf, setIcon } from "obsidian";
+import {
+  isElement,
+  isHTMLElement,
+  isHTMLInputElement,
+  isHTMLSelectElement,
+  isHTMLTextAreaElement
+} from "../dom";
 import { ICON_FUNDS_CHEST } from "../icons";
 import {
   MONTH_NAMES,
@@ -193,8 +200,7 @@ export class FinPlansView extends ItemView {
     if (
       source === "settings" &&
       this.route.kind === "settings" &&
-      activeEl !== null &&
-      activeEl.instanceOf(HTMLInputElement) &&
+      isHTMLInputElement(activeEl) &&
       activeEl.type === "text" &&
       this.contentEl.contains(activeEl)
     ) {
@@ -203,10 +209,9 @@ export class FinPlansView extends ItemView {
 
     if (source === "external") {
       if (
-        activeEl !== null &&
-        (activeEl.instanceOf(HTMLInputElement) ||
-          activeEl.instanceOf(HTMLTextAreaElement) ||
-          activeEl.instanceOf(HTMLSelectElement)) &&
+        (isHTMLInputElement(activeEl) ||
+          isHTMLTextAreaElement(activeEl) ||
+          isHTMLSelectElement(activeEl)) &&
         this.contentEl.contains(activeEl)
       ) {
         return;
@@ -241,7 +246,7 @@ export class FinPlansView extends ItemView {
     const key = this.routeKey();
     const oldScroll = container.querySelector(".finplans-scroll");
     this.savedScrollTop =
-      oldScroll !== null && oldScroll.instanceOf(HTMLElement) && key === this.lastRouteKey
+      isHTMLElement(oldScroll) && key === this.lastRouteKey
         ? oldScroll.scrollTop
         : 0;
     this.lastRouteKey = key;
@@ -356,7 +361,7 @@ export class FinPlansView extends ItemView {
       return;
     }
     const scroll = this.contentEl.querySelector(".finplans-scroll");
-    if (scroll !== null && scroll.instanceOf(HTMLElement)) {
+    if (isHTMLElement(scroll)) {
       scroll.scrollTop = this.savedScrollTop;
     }
   }
@@ -1663,8 +1668,7 @@ export class FinPlansView extends ItemView {
     };
 
     const isInsideQuickBtn = (target: EventTarget | null): boolean =>
-      target instanceof Node &&
-      target.instanceOf(Element) &&
+      isElement(target) &&
       target.closest(".finplans-quick-add-btn") !== null;
 
     let longPressTimer: number | null = null;
@@ -2006,8 +2010,7 @@ export class FinPlansView extends ItemView {
         };
 
         const isInsideDelBtn = (target: EventTarget | null): boolean =>
-          target instanceof Node &&
-          target.instanceOf(Element) &&
+          isElement(target) &&
           target.closest(".finplans-circle-danger-btn") !== null;
 
         row.addEventListener("click", (evt) => {
@@ -2453,8 +2456,7 @@ export class FinPlansView extends ItemView {
     };
 
     const isInsideQuickBtn = (target: EventTarget | null): boolean =>
-      target instanceof Node &&
-      target.instanceOf(Element) &&
+      isElement(target) &&
       target.closest(".finplans-quick-add-btn") !== null;
 
     let longPressTimer: number | null = null;
