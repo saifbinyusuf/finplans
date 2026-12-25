@@ -281,6 +281,66 @@ body.is-mobile .view-content.finplans-container {
   min-width: 0;
 }
 
+.finplans-page-header-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.finplans-page-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.finplans-native-section-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.finplans-container button.finplans-native-add-btn {
+  display: none;
+  min-height: 44px;
+  height: auto;
+  padding: 0 14px;
+  margin: 0;
+  border: none;
+  border-radius: var(--finplans-radius-pill);
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  box-shadow: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform var(--finplans-transition), filter var(--finplans-transition);
+}
+
+.finplans-container button.finplans-native-add-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.finplans-container button.finplans-native-add-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.finplans-native-add-btn .finplans-btn-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
 .finplans-back-header {
   display: flex;
   align-items: center;
@@ -2594,10 +2654,6 @@ body.is-mobile.has-native-chrome .finplans-nav-icon svg {
 }
 
 body.is-mobile.has-native-chrome .finplans-root {
-  padding-bottom: calc(28px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
-}
-
-body.is-mobile.has-native-chrome .finplans-root-has-fab {
   padding-bottom: calc(88px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
@@ -2606,7 +2662,15 @@ body.is-mobile.has-native-chrome .finplans-root-setup {
 }
 
 body.is-mobile.has-native-chrome .finplans-container button.finplans-fab {
-  bottom: calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  display: none;
+}
+
+body.is-mobile.has-native-chrome .finplans-native-section-bar {
+  display: flex;
+}
+
+body.is-mobile.has-native-chrome .finplans-container button.finplans-native-add-btn {
+  display: inline-flex;
 }
 
 body.is-mobile.has-native-chrome .finplans-sticky-footer {

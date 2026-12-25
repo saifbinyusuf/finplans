@@ -1,66 +1,36 @@
-type DomWindow = Window & {
-  Element: typeof Element;
-  HTMLElement: typeof HTMLElement;
-  HTMLInputElement: typeof HTMLInputElement;
-  HTMLTextAreaElement: typeof HTMLTextAreaElement;
-  HTMLSelectElement: typeof HTMLSelectElement;
-};
+const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
 function isNode(value: EventTarget | null | undefined): value is Node {
   return value != null && "nodeType" in value && typeof value.nodeType === "number";
 }
 
-function getDomWindow(node: Node): DomWindow {
-  return node.win as DomWindow;
-}
-
-/** Cross-window safe `Element` check compatible with Obsidian 1.7.2 through 1.16+. */
+/** Cross-window safe `Element` check using W3C DOM `nodeType` (no `instanceof` or deprecated `.instanceOf()`). */
 export function isElement(value: EventTarget | null | undefined): value is Element {
-  if (!isNode(value)) {
-    return false;
-  }
-  const win = getDomWindow(value);
-  return value instanceof win.Element;
+  return isNode(value) && value.nodeType === 1;
 }
 
-/** Cross-window safe `HTMLElement` check compatible with Obsidian 1.7.2 through 1.16+. */
+/** Cross-window safe `HTMLElement` check using W3C DOM `nodeType` and HTML namespace. */
 export function isHTMLElement(value: EventTarget | null | undefined): value is HTMLElement {
-  if (!isNode(value)) {
-    return false;
-  }
-  const win = getDomWindow(value);
-  return value instanceof win.HTMLElement;
+  return isElement(value) && value.namespaceURI === HTML_NAMESPACE;
 }
 
-/** Cross-window safe `HTMLInputElement` check compatible with Obsidian 1.7.2 through 1.16+. */
+/** Cross-window safe `HTMLInputElement` check. */
 export function isHTMLInputElement(
   value: EventTarget | null | undefined
 ): value is HTMLInputElement {
-  if (!isNode(value)) {
-    return false;
-  }
-  const win = getDomWindow(value);
-  return value instanceof win.HTMLInputElement;
+  return isHTMLElement(value) && value.tagName === "INPUT";
 }
 
-/** Cross-window safe `HTMLTextAreaElement` check compatible with Obsidian 1.7.2 through 1.16+. */
+/** Cross-window safe `HTMLTextAreaElement` check. */
 export function isHTMLTextAreaElement(
   value: EventTarget | null | undefined
 ): value is HTMLTextAreaElement {
-  if (!isNode(value)) {
-    return false;
-  }
-  const win = getDomWindow(value);
-  return value instanceof win.HTMLTextAreaElement;
+  return isHTMLElement(value) && value.tagName === "TEXTAREA";
 }
 
-/** Cross-window safe `HTMLSelectElement` check compatible with Obsidian 1.7.2 through 1.16+. */
+/** Cross-window safe `HTMLSelectElement` check. */
 export function isHTMLSelectElement(
   value: EventTarget | null | undefined
 ): value is HTMLSelectElement {
-  if (!isNode(value)) {
-    return false;
-  }
-  const win = getDomWindow(value);
-  return value instanceof win.HTMLSelectElement;
+  return isHTMLElement(value) && value.tagName === "SELECT";
 }

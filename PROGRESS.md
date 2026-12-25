@@ -228,3 +228,8 @@ npm run build
 - Added cross-window safe DOM type guards in `src/dom.ts` replacing deprecated `Node.prototype.instanceOf()` calls (keeping `minAppVersion: "1.7.2"`).
 - Updated `obsidian` to `1.16.0` (`eslint-plugin-obsidianmd` at `0.6.0`), set up live workspace skills (`.agents/skills/obsidian-live-docs/SKILL.md`, `.agents/skills/finplans-live-test/SKILL.md`), and verified all 4 checks (`npx tsc --noEmit`, `npm run lint`, `npm test`, `npm run build`) plus live `ObsidianDevVault` desktop, legacy mobile, and simulated `has-native-chrome` screenshots.
 - Bumped version to `0.5.7` across `manifest.json`, `package.json`, `package-lock.json`, and `versions.json`.
+
+### 2026-12-25 — `0.5.8` Native-Chrome Inline Add Actions & Lint-Clean DOM Guards
+- Replaced `instanceof win.<Ctor>` in `src/dom.ts` with W3C DOM property checks (`nodeType === 1`, `namespaceURI === "http://www.w3.org/1999/xhtml"`, `tagName`) so both local ESLint and the Obsidian review bot report 0 warnings.
+- Replaced the floating `+` FAB with inline `Add pocket` / `Add fund` / `Plan month` accent buttons strictly under `body.is-mobile.has-native-chrome` (hiding `.finplans-fab` only when Native interface is ON so it never collides with Obsidian 1.16's native quick-note `+`, while leaving desktop and Native interface OFF unchanged).
+- Bumped version to `0.5.8` across `manifest.json`, `package.json`, `package-lock.json`, and `versions.json`, and verified all 4 checks plus live `ObsidianDevVault` screenshots.

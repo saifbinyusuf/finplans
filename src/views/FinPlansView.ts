@@ -270,6 +270,28 @@ export class FinPlansView extends ItemView {
     fab.addEventListener("click", onClick);
   }
 
+  private renderNativeAddButton(
+    parent: HTMLElement,
+    label: string,
+    ariaLabel: string,
+    onClick: () => void
+  ): void {
+    const btn = parent.createEl("button", {
+      cls: "finplans-native-add-btn mod-cta",
+      attr: {
+        type: "button",
+        "aria-label": ariaLabel
+      }
+    });
+    const iconWrap = btn.createSpan({
+      cls: "finplans-btn-icon",
+      attr: { "aria-hidden": "true" }
+    });
+    setIcon(iconWrap, "plus");
+    btn.createSpan({ text: label });
+    btn.addEventListener("click", onClick);
+  }
+
   private renderBottomNav(container: HTMLElement, activeTab: PrimaryTab): void {
     const nav = container.createEl("nav", {
       cls: "finplans-bottom-nav",
@@ -1332,7 +1354,23 @@ export class FinPlansView extends ItemView {
       openIncomeModal("move-to-fund");
     });
 
+    const openAddPocket = (): void => {
+      new PocketFormModal(this.app, sym, {
+        mode: "add-month-pocket",
+        title: "Add pocket",
+        allowRecurringToggle: !isPastMonth,
+        onSubmit: async (name, amount, makeRecurring) => {
+          await this.store.addPocket(plan.month, name, amount, makeRecurring);
+          await this.render();
+        }
+      }).open();
+    };
+
     // Expense pockets list
+    const pocketsBar = root.createDiv({ cls: "finplans-native-section-bar" });
+    pocketsBar.createDiv({ cls: "finplans-section-label", text: "Pockets" });
+    this.renderNativeAddButton(pocketsBar, "Add pocket", "Add pocket", openAddPocket);
+
     const pocketsContainer = root.createEl("section", { cls: "finplans-pocket-list" });
     const filteredPockets = filterPocketSummaries(summary.pockets, this.pocketFilter);
     const orderedPockets = settings.fadeEmptyPockets
@@ -1374,17 +1412,7 @@ export class FinPlansView extends ItemView {
 
     this.renderExpenseMap(root, plan.month, summary, cardFormat, exactFormat, settings);
 
-    this.renderFab(stage, "Add pocket", () => {
-      new PocketFormModal(this.app, sym, {
-        mode: "add-month-pocket",
-        title: "Add pocket",
-        allowRecurringToggle: !isPastMonth,
-        onSubmit: async (name, amount, makeRecurring) => {
-          await this.store.addPocket(plan.month, name, amount, makeRecurring);
-          await this.render();
-        }
-      }).open();
-    });
+    this.renderFab(stage, "Add pocket", openAddPocket);
 
     this.renderBottomNav(container, "budget");
   }
@@ -1932,15 +1960,31 @@ export class FinPlansView extends ItemView {
     const sym = exactFormat.currencySymbol;
     const { stage, root } = this.createViewShell(container, "finplans-root-has-fab");
 
-    const header = root.createEl("header", { cls: "finplans-page-header" });
-    header.createEl("h1", {
+    const openAddRecurring = (): void => {
+      new PocketFormModal(this.app, sym, {
+        mode: "recurring-pocket",
+        title: "Add recurring pocket",
+        submitLabel: "Add template",
+        onSubmit: async (name, amount) => {
+          await this.store.addRecurringPocket(name, amount);
+          await this.render();
+        }
+      }).open();
+    };
+
+    const header = root.createEl("header", {
+      cls: "finplans-page-header finplans-page-header-row"
+    });
+    const headerText = header.createDiv({ cls: "finplans-page-header-text" });
+    headerText.createEl("h1", {
       cls: "finplans-page-title",
       text: "Recurring"
     });
-    header.createEl("p", {
+    headerText.createEl("p", {
       cls: "finplans-page-subtitle",
       text: "Pre-fills future months only."
     });
+    this.renderNativeAddButton(header, "Add pocket", "Add recurring pocket", openAddRecurring);
 
     // Default monthly income card
     const incomeCard = root.createEl("button", {
@@ -2074,17 +2118,7 @@ export class FinPlansView extends ItemView {
       }
     }
 
-    this.renderFab(stage, "Add recurring pocket", () => {
-      new PocketFormModal(this.app, sym, {
-        mode: "recurring-pocket",
-        title: "Add recurring pocket",
-        submitLabel: "Add template",
-        onSubmit: async (name, amount) => {
-          await this.store.addRecurringPocket(name, amount);
-          await this.render();
-        }
-      }).open();
-    });
+    this.renderFab(stage, "Add recurring pocket", openAddRecurring);
 
     this.renderBottomNav(container, "recurring");
   }
@@ -2301,11 +2335,27 @@ export class FinPlansView extends ItemView {
 
     const { stage, root } = this.createViewShell(container, "finplans-root-has-fab");
 
-    const header = root.createEl("header", { cls: "finplans-page-header" });
-    header.createEl("h1", {
+    const openAddFund = (): void => {
+      new FundFormModal(this.app, sym, {
+        mode: "create",
+        title: "Create fund",
+        onSubmit: async (name, target) => {
+          const created = await this.store.addFund(name, target);
+          this.pendingHighlightFundId = created.id;
+          await this.render();
+        }
+      }).open();
+    };
+
+    const header = root.createEl("header", {
+      cls: "finplans-page-header finplans-page-header-row"
+    });
+    const headerText = header.createDiv({ cls: "finplans-page-header-text" });
+    headerText.createEl("h1", {
       cls: "finplans-page-title",
       text: "Funds"
     });
+    this.renderNativeAddButton(header, "Add fund", "Add fund", openAddFund);
 
     const summaryCard = root.createDiv({ cls: "finplans-hero-card finplans-hero-card-static is-compact" });
     const summaryTop = summaryCard.createDiv({ cls: "finplans-hero-top" });
@@ -2344,17 +2394,7 @@ export class FinPlansView extends ItemView {
       }
     }
 
-    this.renderFab(stage, "Add fund", () => {
-      new FundFormModal(this.app, sym, {
-        mode: "create",
-        title: "Create fund",
-        onSubmit: async (name, target) => {
-          const created = await this.store.addFund(name, target);
-          this.pendingHighlightFundId = created.id;
-          await this.render();
-        }
-      }).open();
-    });
+    this.renderFab(stage, "Add fund", openAddFund);
 
     this.renderBottomNav(container, "funds");
   }
@@ -2724,11 +2764,22 @@ export class FinPlansView extends ItemView {
     const cardFormat = this.store.getMoneyFormatOptions(true);
     const { stage, root } = this.createViewShell(container, "finplans-root-has-fab");
 
-    const header = root.createEl("header", { cls: "finplans-page-header" });
-    header.createEl("h1", {
+    const openPlanMonth = (): void => {
+      const nextMonth = getDefaultNewMonthKey(allMonths, currentMonth);
+      this.setupDraft = null;
+      this.route = { kind: "setup", initialMonth: nextMonth, fromMonths: true };
+      void this.render();
+    };
+
+    const header = root.createEl("header", {
+      cls: "finplans-page-header finplans-page-header-row"
+    });
+    const headerText = header.createDiv({ cls: "finplans-page-header-text" });
+    headerText.createEl("h1", {
       cls: "finplans-page-title",
       text: "History"
     });
+    this.renderNativeAddButton(header, "Plan month", "Plan new month", openPlanMonth);
 
     const list = root.createEl("section", { cls: "finplans-pocket-list" });
     if (summaries.length === 0) {
@@ -2804,12 +2855,7 @@ export class FinPlansView extends ItemView {
       }
     }
 
-    this.renderFab(stage, "Plan new month", () => {
-      const nextMonth = getDefaultNewMonthKey(allMonths, currentMonth);
-      this.setupDraft = null;
-      this.route = { kind: "setup", initialMonth: nextMonth, fromMonths: true };
-      void this.render();
-    });
+    this.renderFab(stage, "Plan new month", openPlanMonth);
 
     this.renderBottomNav(container, "history");
   }
