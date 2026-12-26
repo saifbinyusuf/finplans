@@ -1866,7 +1866,9 @@ export class FinPlansView extends ItemView {
     syncToggle();
     renderTreemap();
 
-    const resizeObserverCtor = (map.win as Window & typeof globalThis).ResizeObserver;
+    const resizeObserverCtor = (
+      map.win as Window & { ResizeObserver?: typeof ResizeObserver }
+    ).ResizeObserver;
     if (isDesktop && typeof resizeObserverCtor === "function") {
       const updateBucket = (): string =>
         `${Math.round(map.clientWidth / 24)}x${Math.round(map.clientHeight / 24)}`;

@@ -1466,6 +1466,16 @@ body.is-mobile button.finplans-plugin-setting-del {
 .finplans-container.finplans-is-dragging,
 .finplans-container.finplans-is-dragging * {
   cursor: grabbing;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.finplans-container.finplans-is-dragging .finplans-pocket-list {
+  touch-action: none;
+}
+
+.finplans-container.finplans-is-dragging .finplans-scroll {
+  overscroll-behavior: contain;
 }
 
 .finplans-pocket-card.is-dragging,
@@ -3405,13 +3415,13 @@ body:not(.is-mobile) .modal.finplans-modal.finplans-modal-wide {
 @container finplans (min-width: 780px) {
   body:not(.is-mobile) .finplans-summary-section {
     display: grid;
-    grid-template-columns: minmax(310px, 1.5fr) repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(310px, 1.5fr) minmax(0, 2fr);
     gap: 10px;
     align-items: stretch;
   }
 
   body:not(.is-mobile) .finplans-summary-pair {
-    display: contents;
+    gap: 10px;
   }
 
   body:not(.is-mobile) .finplans-summary-section button.finplans-mini-card {

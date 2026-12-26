@@ -23,7 +23,7 @@ export interface DragReorderHandle {
 const TOUCH_HOLD_MS = 280;
 const MOUSE_HOLD_MS = 220;
 const MOUSE_MOVE_THRESHOLD_PX = 6;
-const TOUCH_MOVE_CANCEL_PX = 10;
+const TOUCH_MOVE_CANCEL_PX = 8;
 const MAX_AUTO_SCROLL_PX_PER_SEC = 560;
 const CLICK_SUPPRESS_MS = 350;
 
@@ -44,10 +44,23 @@ function moveNodeBefore(parent: HTMLElement, node: Node, refNode: Node | null): 
   parent.insertBefore(node, refNode);
 }
 
+function findTouchById(list: TouchList, identifier: number): Touch | null {
+  for (let i = 0; i < list.length; i++) {
+    const touch = list[i];
+    if (touch && touch.identifier === identifier) {
+      return touch;
+    }
+  }
+  return null;
+}
+
 /**
- * Attaches pointer-based drag-to-reorder to a list or CSS grid of cards.
- * Supports touch long-press (with scroll lock and edge auto-scroll) and desktop
- * mouse click-and-drag across single-column and multi-column layouts.
+ * Attaches drag-to-reorder to a list or CSS grid of cards.
+ * - Touch devices use pre-registered Touch Events (`touchstart` + non-passive `touchmove`)
+ *   so Android Chromium and iOS WebKit route touch sequences through the synchronous
+ *   cancelable `touchmove` path before compositor scrolling takes over, while keeping
+ *   normal swipes 100% natively scrollable.
+ * - Desktop mouse/pen uses Pointer Events with pointer capture and `Escape` cancellation.
  */
 export function attachDragReorder(options: DragReorderOptions): DragReorderHandle {
   const {
@@ -67,7 +80,8 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
   let lastDragEndAt = 0;
 
   // Pending gesture state (before drag lifts)
-  let pendingPointerId: number | null = null;
+  let pendingKind: "touch" | "pointer" | null = null;
+  let pendingId: number | null = null;
   let pendingPointerType = "";
   let pendingCard: HTMLElement | null = null;
   let pendingZone = "";
@@ -78,8 +92,8 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
 
   // Active drag state (card is lifted)
   let activeDrag: {
-    pointerId: number;
-    pointerType: string;
+    inputKind: "touch" | "pointer";
+    inputId: number;
     card: HTMLElement;
     cardId: string;
     zone: string;
@@ -98,8 +112,6 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
     siblingAnims: Animation[];
     rafId: number | null;
     lastFrameTime: number;
-    touchScrollBlocker: ((evt: TouchEvent) => void) | null;
-    contextBlocker: ((evt: Event) => void) | null;
   } | null = null;
 
   const isReducedMotion = (): boolean =>
@@ -117,6 +129,27 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
     return out;
   };
 
+  const findDraggableCard = (
+    target: EventTarget | null
+  ): { card: HTMLElement; zone: string } | null => {
+    if (!isElement(target)) {
+      return null;
+    }
+    if (ignoreSelector && target.closest(ignoreSelector) !== null) {
+      return null;
+    }
+    const card = target.closest(itemSelector);
+    if (!isHTMLElement(card) || !listEl.contains(card)) {
+      return null;
+    }
+    const dragId = card.getAttribute("data-drag-id");
+    const zone = card.getAttribute("data-drag-zone") ?? "all";
+    if (!dragId || getZoneCards(zone).length < 2) {
+      return null;
+    }
+    return { card, zone };
+  };
+
   const clearHoldTimer = (): void => {
     if (holdTimer !== null) {
       window.clearTimeout(holdTimer);
@@ -124,17 +157,18 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
     }
   };
 
-  const detachPendingListeners = (): void => {
+  const detachPendingPointerListeners = (): void => {
     doc.removeEventListener("pointermove", onPendingPointerMove);
     doc.removeEventListener("pointerup", onPendingPointerEnd);
     doc.removeEventListener("pointercancel", onPendingPointerEnd);
-    scrollEl?.removeEventListener("scroll", onPendingScroll);
   };
 
   const cancelPending = (): void => {
     clearHoldTimer();
-    detachPendingListeners();
-    pendingPointerId = null;
+    detachPendingPointerListeners();
+    scrollEl?.removeEventListener("scroll", onPendingScroll);
+    pendingKind = null;
+    pendingId = null;
     pendingPointerType = "";
     pendingCard = null;
     pendingZone = "";
@@ -146,8 +180,145 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
     }
   };
 
+  // =========================================================================
+  // Touch Events path (Android WebView + iOS WKWebView)
+  // =========================================================================
+
+  const onListTouchStart = (evt: TouchEvent): void => {
+    if (destroyed || activeDrag !== null) {
+      return;
+    }
+    if (evt.touches.length !== 1) {
+      if (pendingKind === "touch") {
+        cancelPending();
+      }
+      return;
+    }
+    const touch = evt.touches[0];
+    if (!touch) {
+      return;
+    }
+    const match = findDraggableCard(evt.target);
+    if (!match) {
+      return;
+    }
+
+    if (pendingKind !== null) {
+      cancelPending();
+    }
+
+    pendingKind = "touch";
+    pendingId = touch.identifier;
+    pendingPointerType = "touch";
+    pendingCard = match.card;
+    pendingZone = match.zone;
+    startClientX = touch.clientX;
+    startClientY = touch.clientY;
+    startScrollTop = scrollEl?.scrollTop ?? 0;
+
+    scrollEl?.addEventListener("scroll", onPendingScroll, { passive: true });
+
+    holdTimer = window.setTimeout(() => {
+      holdTimer = null;
+      if (destroyed || pendingKind !== "touch" || !pendingCard || pendingId === null) {
+        return;
+      }
+      const heldCard = pendingCard;
+      const heldZone = pendingZone;
+      const heldTouchId = pendingId;
+      const sx = startClientX;
+      const sy = startClientY;
+      cancelPending();
+      beginDrag("touch", heldCard, heldZone, heldTouchId, sx, sy, sx, sy);
+    }, TOUCH_HOLD_MS);
+  };
+
+  const onListTouchMove = (evt: TouchEvent): void => {
+    const drag = activeDrag;
+    if (drag && drag.inputKind === "touch") {
+      if (evt.cancelable) {
+        evt.preventDefault();
+      }
+      evt.stopPropagation();
+      const touch =
+        findTouchById(evt.touches, drag.inputId) ??
+        findTouchById(evt.changedTouches, drag.inputId);
+      if (!touch) {
+        return;
+      }
+      drag.lastClientX = touch.clientX;
+      drag.lastClientY = touch.clientY;
+      updateDraggedPosition(drag, touch.clientX, touch.clientY);
+      updateDropSlot(drag);
+      return;
+    }
+
+    if (pendingKind === "touch" && pendingId !== null) {
+      if (evt.touches.length > 1) {
+        cancelPending();
+        return;
+      }
+      const touch = findTouchById(evt.touches, pendingId);
+      if (!touch) {
+        cancelPending();
+        return;
+      }
+      const dist = Math.hypot(touch.clientX - startClientX, touch.clientY - startClientY);
+      if (dist > TOUCH_MOVE_CANCEL_PX) {
+        // Let native scrolling proceed without calling preventDefault().
+        cancelPending();
+      }
+    }
+  };
+
+  const onListTouchEnd = (evt: TouchEvent): void => {
+    const drag = activeDrag;
+    if (drag && drag.inputKind === "touch") {
+      const ended = findTouchById(evt.changedTouches, drag.inputId);
+      if (ended || evt.touches.length === 0) {
+        if (evt.cancelable) {
+          evt.preventDefault();
+        }
+        endDrag(false);
+      }
+      return;
+    }
+
+    if (pendingKind === "touch" && pendingId !== null) {
+      const ended = findTouchById(evt.changedTouches, pendingId);
+      if (ended || evt.touches.length === 0) {
+        cancelPending();
+      }
+    }
+  };
+
+  const onListTouchCancel = (evt: TouchEvent): void => {
+    const drag = activeDrag;
+    if (drag && drag.inputKind === "touch") {
+      const cancelled = findTouchById(evt.changedTouches, drag.inputId);
+      if (cancelled || evt.touches.length === 0) {
+        endDrag(true);
+      }
+      return;
+    }
+
+    if (pendingKind === "touch") {
+      cancelPending();
+    }
+  };
+
+  const onListContextMenu = (evt: Event): void => {
+    if (pendingKind === "touch" || activeDrag?.inputKind === "touch") {
+      evt.preventDefault();
+    }
+  };
+
+  // =========================================================================
+  // Pointer Events path (Desktop Mouse & Pen)
+  // =========================================================================
+
   const onPendingPointerMove = (evt: PointerEvent): void => {
-    if (evt.pointerId !== pendingPointerId || !pendingCard) {
+    if (pendingKind !== "pointer" || evt.pointerId !== pendingId || !pendingCard) {
       return;
     }
     const dist = Math.hypot(evt.clientX - startClientX, evt.clientY - startClientY);
@@ -161,7 +332,7 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
         const sx = startClientX;
         const sy = startClientY;
         cancelPending();
-        beginDrag(card, zone, pid, "mouse", sx, sy, cx, cy);
+        beginDrag("pointer", card, zone, pid, sx, sy, cx, cy);
       }
     } else if (dist > TOUCH_MOVE_CANCEL_PX) {
       cancelPending();
@@ -169,41 +340,32 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
   };
 
   const onPendingPointerEnd = (evt: PointerEvent): void => {
-    if (evt.pointerId === pendingPointerId) {
+    if (pendingKind === "pointer" && evt.pointerId === pendingId) {
       cancelPending();
     }
   };
 
   const onListPointerDown = (evt: PointerEvent): void => {
-    if (destroyed || activeDrag !== null || pendingPointerId !== null) {
+    if (destroyed || activeDrag !== null || pendingKind !== null) {
+      return;
+    }
+    // Touch input is handled exclusively by pre-registered Touch Events above.
+    if (evt.pointerType === "touch") {
       return;
     }
     if (evt.pointerType === "mouse" && evt.button !== 0) {
       return;
     }
-    if (!isElement(evt.target)) {
-      return;
-    }
-    if (ignoreSelector && evt.target.closest(ignoreSelector) !== null) {
-      return;
-    }
-    const card = evt.target.closest(itemSelector);
-    if (!isHTMLElement(card) || !listEl.contains(card)) {
-      return;
-    }
-    const dragId = card.getAttribute("data-drag-id");
-    const zone = card.getAttribute("data-drag-zone") ?? "all";
-    if (!dragId) {
-      return;
-    }
-    if (getZoneCards(zone).length < 2) {
+    const match = findDraggableCard(evt.target);
+    if (!match) {
       return;
     }
 
-    pendingPointerId = evt.pointerId;
+    pendingKind = "pointer";
+    pendingId = evt.pointerId;
     pendingPointerType = evt.pointerType;
-    pendingCard = card;
-    pendingZone = zone;
+    pendingCard = match.card;
+    pendingZone = match.zone;
     startClientX = evt.clientX;
     startClientY = evt.clientY;
     startScrollTop = scrollEl?.scrollTop ?? 0;
@@ -216,19 +378,22 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
     const holdMs = evt.pointerType === "mouse" ? MOUSE_HOLD_MS : TOUCH_HOLD_MS;
     holdTimer = window.setTimeout(() => {
       holdTimer = null;
-      if (destroyed || !pendingCard || pendingPointerId === null) {
+      if (destroyed || pendingKind !== "pointer" || !pendingCard || pendingId === null) {
         return;
       }
       const heldCard = pendingCard;
       const heldZone = pendingZone;
-      const heldPid = pendingPointerId;
-      const heldType = pendingPointerType;
+      const heldPid = pendingId;
       const sx = startClientX;
       const sy = startClientY;
       cancelPending();
-      beginDrag(heldCard, heldZone, heldPid, heldType, sx, sy, sx, sy);
+      beginDrag("pointer", heldCard, heldZone, heldPid, sx, sy, sx, sy);
     }, holdMs);
   };
+
+  // =========================================================================
+  // Shared drag positioning, FLIP slot updates, auto-scroll, lift & settle
+  // =========================================================================
 
   const updateDraggedPosition = (
     drag: NonNullable<typeof activeDrag>,
@@ -386,7 +551,7 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
 
   const onActivePointerMove = (evt: PointerEvent): void => {
     const drag = activeDrag;
-    if (!drag || evt.pointerId !== drag.pointerId) {
+    if (!drag || drag.inputKind !== "pointer" || evt.pointerId !== drag.inputId) {
       return;
     }
     drag.lastClientX = evt.clientX;
@@ -396,13 +561,13 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
   };
 
   const onActivePointerUp = (evt: PointerEvent): void => {
-    if (activeDrag && evt.pointerId === activeDrag.pointerId) {
+    if (activeDrag && activeDrag.inputKind === "pointer" && evt.pointerId === activeDrag.inputId) {
       endDrag(false);
     }
   };
 
   const onActivePointerCancel = (evt: PointerEvent): void => {
-    if (activeDrag && evt.pointerId === activeDrag.pointerId) {
+    if (activeDrag && activeDrag.inputKind === "pointer" && evt.pointerId === activeDrag.inputId) {
       endDrag(true);
     }
   };
@@ -416,17 +581,17 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
 
   const onLostPointerCapture = (evt: PointerEvent): void => {
     const drag = activeDrag;
-    if (!drag || evt.pointerId !== drag.pointerId) {
+    if (!drag || drag.inputKind !== "pointer" || evt.pointerId !== drag.inputId) {
       return;
     }
     endDrag(false);
   };
 
   const beginDrag = (
+    inputKind: "touch" | "pointer",
     card: HTMLElement,
     zone: string,
-    pointerId: number,
-    pointerType: string,
+    inputId: number,
     grabClientX: number,
     grabClientY: number,
     currentClientX: number,
@@ -479,7 +644,7 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
     const cbTop = cbRect.top;
     card.removeClass("is-dragging-measuring");
 
-    if (pointerType !== "mouse") {
+    if (inputKind === "touch") {
       try {
         win.navigator.vibrate?.(12);
       } catch {
@@ -498,16 +663,9 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
       );
     }
 
-    const touchScrollBlocker = (evt: TouchEvent): void => {
-      evt.preventDefault();
-    };
-    const contextBlocker = (evt: Event): void => {
-      evt.preventDefault();
-    };
-
     activeDrag = {
-      pointerId,
-      pointerType,
+      inputKind,
+      inputId,
       card,
       cardId,
       zone,
@@ -525,34 +683,30 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
       liftAnim,
       siblingAnims: [],
       rafId: null,
-      lastFrameTime: 0,
-      touchScrollBlocker,
-      contextBlocker
+      lastFrameTime: 0
     };
 
     containerEl.addClass("finplans-is-dragging");
     updateDraggedPosition(activeDrag, currentClientX, currentClientY);
     onDragStateChange?.(true);
 
-    doc.addEventListener("pointermove", onActivePointerMove);
-    doc.addEventListener("pointerup", onActivePointerUp);
-    doc.addEventListener("pointercancel", onActivePointerCancel);
     doc.addEventListener("keydown", onActiveKeyDown);
-    card.addEventListener("lostpointercapture", onLostPointerCapture);
 
-    if (pointerType !== "mouse") {
-      doc.addEventListener("touchmove", touchScrollBlocker, { passive: false });
-      doc.addEventListener("contextmenu", contextBlocker, { capture: true });
-    }
+    if (inputKind === "pointer") {
+      doc.addEventListener("pointermove", onActivePointerMove);
+      doc.addEventListener("pointerup", onActivePointerUp);
+      doc.addEventListener("pointercancel", onActivePointerCancel);
+      card.addEventListener("lostpointercapture", onLostPointerCapture);
 
-    try {
-      card.setPointerCapture(pointerId);
-    } catch {
-      // Ignore synthetic/unsupported pointer capture errors.
-    }
+      try {
+        card.setPointerCapture(inputId);
+      } catch {
+        // Ignore synthetic/unsupported pointer capture errors.
+      }
 
-    if (pointerType === "mouse" && (currentClientX !== grabClientX || currentClientY !== grabClientY)) {
-      updateDropSlot(activeDrag);
+      if (currentClientX !== grabClientX || currentClientY !== grabClientY) {
+        updateDropSlot(activeDrag);
+      }
     }
 
     activeDrag.rafId = win.requestAnimationFrame(stepAutoScroll);
@@ -574,25 +728,21 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
       anim.cancel();
     }
 
-    doc.removeEventListener("pointermove", onActivePointerMove);
-    doc.removeEventListener("pointerup", onActivePointerUp);
-    doc.removeEventListener("pointercancel", onActivePointerCancel);
     doc.removeEventListener("keydown", onActiveKeyDown);
-    drag.card.removeEventListener("lostpointercapture", onLostPointerCapture);
 
-    if (drag.touchScrollBlocker) {
-      doc.removeEventListener("touchmove", drag.touchScrollBlocker);
-    }
-    if (drag.contextBlocker) {
-      doc.removeEventListener("contextmenu", drag.contextBlocker, { capture: true });
-    }
+    if (drag.inputKind === "pointer") {
+      doc.removeEventListener("pointermove", onActivePointerMove);
+      doc.removeEventListener("pointerup", onActivePointerUp);
+      doc.removeEventListener("pointercancel", onActivePointerCancel);
+      drag.card.removeEventListener("lostpointercapture", onLostPointerCapture);
 
-    try {
-      if (drag.card.hasPointerCapture(drag.pointerId)) {
-        drag.card.releasePointerCapture(drag.pointerId);
+      try {
+        if (drag.card.hasPointerCapture(drag.inputId)) {
+          drag.card.releasePointerCapture(drag.inputId);
+        }
+      } catch {
+        // Ignore release failures.
       }
-    } catch {
-      // Ignore release failures.
     }
 
     const droppedRect = drag.card.getBoundingClientRect();
@@ -671,6 +821,13 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
     }
   };
 
+  // Pre-register Touch Events on listEl BEFORE any touchstart occurs so Android
+  // Chromium & iOS WebKit treat touchmove as synchronously cancelable once drag starts.
+  listEl.addEventListener("touchstart", onListTouchStart, { passive: true });
+  listEl.addEventListener("touchmove", onListTouchMove, { passive: false });
+  listEl.addEventListener("touchend", onListTouchEnd, { passive: false });
+  listEl.addEventListener("touchcancel", onListTouchCancel, { passive: true });
+  listEl.addEventListener("contextmenu", onListContextMenu, { capture: true });
   listEl.addEventListener("pointerdown", onListPointerDown);
 
   return {
@@ -681,6 +838,11 @@ export function attachDragReorder(options: DragReorderOptions): DragReorderHandl
       if (activeDrag) {
         endDrag(true, true);
       }
+      listEl.removeEventListener("touchstart", onListTouchStart);
+      listEl.removeEventListener("touchmove", onListTouchMove);
+      listEl.removeEventListener("touchend", onListTouchEnd);
+      listEl.removeEventListener("touchcancel", onListTouchCancel);
+      listEl.removeEventListener("contextmenu", onListContextMenu, { capture: true });
       listEl.removeEventListener("pointerdown", onListPointerDown);
     }
   };
