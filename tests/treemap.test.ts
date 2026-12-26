@@ -236,6 +236,47 @@ describe("buildExpenseTreemap", () => {
       mergedNames: []
     });
   });
+
+  it("uses custom refWidth/refHeight and landscape aspect ratio for desktop layouts", () => {
+    const inputs = [
+      item("groceries", 40_000),
+      item("rent", 28_000),
+      item("eat", 18_000),
+      item("transport", 14_000)
+    ];
+    const defaultResult = buildExpenseTreemap(inputs);
+    const desktopLandscape = buildExpenseTreemap(inputs, {
+      width: 560,
+      height: 230,
+      refWidth: 560,
+      refHeight: 230
+    });
+
+    // Default portrait stacks the first row along top (full width or horizontal split).
+    // Landscape places the largest item as a left column spanning full height.
+    const defaultTop = defaultResult.tiles.find((t) => t.id === "groceries");
+    const landscapeTop = desktopLandscape.tiles.find((t) => t.id === "groceries");
+    expect(defaultTop?.w).toBeGreaterThan(defaultTop?.h ?? 0);
+    expect(landscapeTop?.h).toBe(100);
+    expect(landscapeTop?.size).toBe("lg");
+
+    // A narrow/compact reference box downgrades density compared to a roomy desktop box.
+    const tinyRef = buildExpenseTreemap(inputs, {
+      width: 340,
+      height: 280,
+      refWidth: 160,
+      refHeight: 120
+    });
+    const roomyRef = buildExpenseTreemap(inputs, {
+      width: 340,
+      height: 280,
+      refWidth: 340,
+      refHeight: 280
+    });
+    expect(tinyRef.tiles.find((t) => t.id === "eat")?.size).toBe("xs");
+    expect(roomyRef.tiles.find((t) => t.id === "eat")?.size).toBe("md");
+    expect(roomyRef.tiles.find((t) => t.id === "groceries")?.size).toBe("lg");
+  });
 });
 
 describe("formatSharePercent", () => {

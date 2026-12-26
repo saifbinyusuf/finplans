@@ -83,7 +83,7 @@ export class IncomeActionModal extends Modal {
     this.containerEl.addClass("finplans-modal-container");
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
-    this.modalEl.addClass("finplans-modal", "finplans-modal-pinned");
+    this.modalEl.addClass("finplans-modal", "finplans-modal-pinned", "finplans-modal-wide");
     this.renderBody();
   }
 

@@ -57,6 +57,10 @@ export interface TreemapOptions {
   width?: number;
   /** Virtual layout height (default 100). */
   height?: number;
+  /** Expected rendered map width in px used for tile label density classification (default 296). */
+  refWidth?: number;
+  /** Expected rendered map height in px used for tile label density classification (default 246). */
+  refHeight?: number;
   /** Label used for the merged bucket (default "Other"). */
   otherLabel?: string;
   /** Optional input ID that always merges into the `isOther` bucket alongside tiny/overflow items. */
@@ -163,10 +167,12 @@ const TILE_GUTTER = 6;
 function classifyTileLayout(
   share: number,
   wPct: number,
-  hPct: number
+  hPct: number,
+  refWidth = REF_MAP_WIDTH,
+  refHeight = REF_MAP_HEIGHT
 ): { size: TreemapSize; wide: boolean } {
-  const tileW = (wPct / 100) * REF_MAP_WIDTH - TILE_GUTTER;
-  const tileH = (hPct / 100) * REF_MAP_HEIGHT - TILE_GUTTER;
+  const tileW = (wPct / 100) * refWidth - TILE_GUTTER;
+  const tileH = (hPct / 100) * refHeight - TILE_GUTTER;
 
   if (share >= 0.2 && tileH >= 90 && tileW >= 96) {
     return { size: "lg", wide: false };
@@ -258,6 +264,8 @@ export function buildExpenseTreemap(
   const maxTiles = Math.max(2, options.maxTiles ?? 7);
   const width = options.width ?? 70;
   const height = options.height ?? 100;
+  const refWidth = options.refWidth ?? REF_MAP_WIDTH;
+  const refHeight = options.refHeight ?? REF_MAP_HEIGHT;
   const otherLabel = options.otherLabel ?? "Other";
   const otherId = options.otherId;
 
@@ -333,7 +341,7 @@ export function buildExpenseTreemap(
     const share = slot.source.value / total;
     const wPct = (w / width) * 100;
     const hPct = (h / height) * 100;
-    const layout = classifyTileLayout(share, wPct, hPct);
+    const layout = classifyTileLayout(share, wPct, hPct, refWidth, refHeight);
     return {
       id: slot.source.id,
       name: slot.source.name,

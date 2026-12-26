@@ -35,7 +35,7 @@ export class FundHistoryModal extends Modal {
   onOpen(): void {
     this.setTitle(`${this.summary.fund.name} history`);
     this.containerEl.addClass("finplans-modal-container");
-    this.modalEl.addClass("finplans-modal");
+    this.modalEl.addClass("finplans-modal", "finplans-modal-wide");
     this.renderList();
   }
 

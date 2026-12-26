@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, type WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Menu, Notice, Platform, type WorkspaceLeaf, setIcon } from "obsidian";
 import {
   isElement,
   isHTMLElement,
@@ -136,6 +136,7 @@ export class FinPlansView extends ItemView {
   private activeMonthContext: ActiveMonthContext | null = null;
   private setupRefreshHandler: (() => void) | null = null;
   private stopKeyboardWatch: (() => void) | null = null;
+  private treemapResizeObserver: ResizeObserver | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -192,7 +193,13 @@ export class FinPlansView extends ItemView {
   async onClose(): Promise<void> {
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = null;
+    this.treemapResizeObserver?.disconnect();
+    this.treemapResizeObserver = null;
     this.contentEl.empty();
+  }
+
+  private isDesktopEnv(el: HTMLElement): boolean {
+    return !Platform.isMobile && !el.doc.body.hasClass("is-mobile");
   }
 
   async refresh(source: "external" | "settings" = "external"): Promise<void> {
@@ -243,6 +250,8 @@ export class FinPlansView extends ItemView {
     container: HTMLElement,
     extraRootClass?: string
   ): { stage: HTMLElement; root: HTMLElement } {
+    this.treemapResizeObserver?.disconnect();
+    this.treemapResizeObserver = null;
     const key = this.routeKey();
     const oldScroll = container.querySelector(".finplans-scroll");
     this.savedScrollTop =
@@ -274,10 +283,13 @@ export class FinPlansView extends ItemView {
     parent: HTMLElement,
     label: string,
     ariaLabel: string,
-    onClick: () => void
+    onClick: () => void,
+    extraClass?: string
   ): void {
     const btn = parent.createEl("button", {
-      cls: "finplans-native-add-btn mod-cta",
+      cls: extraClass
+        ? `finplans-native-add-btn mod-cta ${extraClass}`
+        : "finplans-native-add-btn mod-cta",
       attr: {
         type: "button",
         "aria-label": ariaLabel
@@ -297,6 +309,9 @@ export class FinPlansView extends ItemView {
       cls: "finplans-bottom-nav",
       attr: { "aria-label": "FinPlans" }
     });
+    if (this.isDesktopEnv(container) && container.firstChild && container.firstChild !== nav) {
+      container.insertBefore(nav, container.firstChild);
+    }
     const inner = nav.createDiv({ cls: "finplans-bottom-nav-inner" });
 
     const tabs: Array<{
@@ -539,7 +554,7 @@ export class FinPlansView extends ItemView {
     const existingSet = new Set(existingMonths);
     const currentMonth = getCurrentMonthKey();
 
-    const { root } = this.createViewShell(container, "finplans-root-setup");
+    const { root } = this.createViewShell(container, "finplans-root-setup finplans-root-reading");
 
     const topBar = root.createEl("header", { cls: "finplans-page-header" });
     if (fromMonths) {
@@ -1085,7 +1100,7 @@ export class FinPlansView extends ItemView {
     this.lastBudgetRoute = returnRoute;
     this.activeMonthContext = { plan, summary, currentMonth, returnRoute };
 
-    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab");
+    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab finplans-root-wide");
 
     if (monthKind !== "current") {
       const bannerCls = monthKind === "upcoming"
@@ -1161,10 +1176,24 @@ export class FinPlansView extends ItemView {
       });
     }
 
+    const openAddPocket = (): void => {
+      new PocketFormModal(this.app, sym, {
+        mode: "add-month-pocket",
+        title: "Add pocket",
+        allowRecurringToggle: !isPastMonth,
+        onSubmit: async (name, amount, makeRecurring) => {
+          await this.store.addPocket(plan.month, name, amount, makeRecurring);
+          await this.render();
+        }
+      }).open();
+    };
+
+    const headerActions = header.createDiv({ cls: "finplans-month-header-actions" });
+
     const activeFilterOpt = POCKET_FILTER_OPTIONS.find((opt) => opt.id === this.pocketFilter);
     const isFiltered = this.pocketFilter !== "all";
     const filterLabel = isFiltered && activeFilterOpt ? activeFilterOpt.label : "Filter";
-    const filterBtn = header.createEl("button", {
+    const filterBtn = headerActions.createEl("button", {
       cls: isFiltered ? "finplans-filter-btn is-active" : "finplans-filter-btn",
       attr: {
         type: "button",
@@ -1180,6 +1209,14 @@ export class FinPlansView extends ItemView {
     filterBtn.addEventListener("click", (evt) => {
       this.openFilterMenu(evt);
     });
+
+    this.renderNativeAddButton(
+      headerActions,
+      "Add pocket",
+      "Add pocket",
+      openAddPocket,
+      "finplans-desktop-add-btn"
+    );
 
     const openIncomeModal = (initialTab: IncomeActionTab): void => {
       const initialSnapshot: IncomeModalSnapshot = {
@@ -1354,24 +1391,15 @@ export class FinPlansView extends ItemView {
       openIncomeModal("move-to-fund");
     });
 
-    const openAddPocket = (): void => {
-      new PocketFormModal(this.app, sym, {
-        mode: "add-month-pocket",
-        title: "Add pocket",
-        allowRecurringToggle: !isPastMonth,
-        onSubmit: async (name, amount, makeRecurring) => {
-          await this.store.addPocket(plan.month, name, amount, makeRecurring);
-          await this.render();
-        }
-      }).open();
-    };
+    // Expense pockets list + optional Expense map (two-column on wide desktop panes)
+    const budgetBody = root.createDiv({ cls: "finplans-budget-body" });
+    const pocketsColumn = budgetBody.createDiv({ cls: "finplans-budget-pockets" });
 
-    // Expense pockets list
-    const pocketsBar = root.createDiv({ cls: "finplans-native-section-bar" });
+    const pocketsBar = pocketsColumn.createDiv({ cls: "finplans-native-section-bar" });
     pocketsBar.createDiv({ cls: "finplans-section-label", text: "Pockets" });
     this.renderNativeAddButton(pocketsBar, "Add pocket", "Add pocket", openAddPocket);
 
-    const pocketsContainer = root.createEl("section", { cls: "finplans-pocket-list" });
+    const pocketsContainer = pocketsColumn.createEl("section", { cls: "finplans-pocket-list" });
     const filteredPockets = filterPocketSummaries(summary.pockets, this.pocketFilter);
     const orderedPockets = settings.fadeEmptyPockets
       ? orderPocketSummaries(filteredPockets)
@@ -1410,7 +1438,17 @@ export class FinPlansView extends ItemView {
       }
     }
 
-    this.renderExpenseMap(root, plan.month, summary, cardFormat, exactFormat, settings);
+    const hasExpenseMap = this.renderExpenseMap(
+      budgetBody,
+      plan.month,
+      summary,
+      cardFormat,
+      exactFormat,
+      settings
+    );
+    if (hasExpenseMap) {
+      budgetBody.addClass("has-expense-map");
+    }
 
     this.renderFab(stage, "Add pocket", openAddPocket);
 
@@ -1425,7 +1463,7 @@ export class FinPlansView extends ItemView {
     _cardFormat: MoneyFormatOptions,
     exactFormat: MoneyFormatOptions,
     settings: FinPlansSettings
-  ): void {
+  ): boolean {
     const categories = normalizeExpenseCategories(settings.expenseCategories);
     const categoryInputs = aggregateExpensesByCategory(
       summary.pockets.flatMap((p) => p.expenses),
@@ -1440,14 +1478,17 @@ export class FinPlansView extends ItemView {
       }));
 
     if (categoryInputs.length === 0 && pocketInputs.length === 0) {
-      return;
+      return false;
     }
 
+    const isDesktop = this.isDesktopEnv(root);
     const compactFormat: MoneyFormatOptions = { ...exactFormat, compact: true };
     let activeView: ExpenseMapView = settings.expenseMapView === "pockets"
       ? "pockets"
       : "categories";
     let selectedTileId: string | null = null;
+    let hoveredTileId: string | null = null;
+    const tileDetails = new Map<string, { main: string; sub: string | null }>();
 
     const section = root.createEl("section", { cls: "finplans-expense-map" });
     const header = section.createDiv({ cls: "finplans-expense-map-header" });
@@ -1484,26 +1525,37 @@ export class FinPlansView extends ItemView {
     });
 
     const detailEl = section.createDiv({
-      cls: "finplans-treemap-detail is-empty",
+      cls: isDesktop ? "finplans-treemap-detail is-placeholder" : "finplans-treemap-detail is-empty",
       attr: { "aria-live": "polite" }
     });
 
     const tileButtons = new Map<string, HTMLButtonElement>();
 
-    const syncDetail = (mainText: string | null, subText: string | null = null): void => {
+    const syncDetail = (): void => {
       for (const [id, btn] of tileButtons.entries()) {
         const selected = id === selectedTileId;
         btn.toggleClass("is-selected", selected);
         btn.setAttr("aria-pressed", selected ? "true" : "false");
       }
+      const activeId = hoveredTileId ?? selectedTileId;
+      const entry = activeId ? tileDetails.get(activeId) : undefined;
       detailEl.empty();
-      if (mainText) {
-        detailEl.createDiv({ cls: "finplans-treemap-detail-main", text: mainText });
-        if (subText) {
-          detailEl.createDiv({ cls: "finplans-treemap-detail-sub", text: subText });
+      if (entry) {
+        detailEl.createDiv({ cls: "finplans-treemap-detail-main", text: entry.main });
+        if (entry.sub) {
+          detailEl.createDiv({ cls: "finplans-treemap-detail-sub", text: entry.sub });
         }
         detailEl.removeClass("is-empty");
+        detailEl.removeClass("is-placeholder");
+      } else if (isDesktop) {
+        detailEl.createDiv({
+          cls: "finplans-treemap-detail-sub",
+          text: "Hover or click a tile for details"
+        });
+        detailEl.removeClass("is-empty");
+        detailEl.addClass("is-placeholder");
       } else {
+        detailEl.removeClass("is-placeholder");
         detailEl.addClass("is-empty");
       }
     };
@@ -1516,18 +1568,39 @@ export class FinPlansView extends ItemView {
       pocBtn.setAttr("aria-pressed", !isCat ? "true" : "false");
     };
 
-    const renderTreemap = (): void => {
+    let lastSizeBucket = "";
+    const readDesktopBoxOptions = (): {
+      refWidth?: number;
+      refHeight?: number;
+    } => {
+      if (!isDesktop) {
+        return {};
+      }
+      const w = map.clientWidth;
+      const h = map.clientHeight;
+      if (w >= 200 && h >= 140) {
+        return { refWidth: w, refHeight: h };
+      }
+      return {};
+    };
+
+    const renderTreemap = (preserveSelection = false): void => {
       map.empty();
       tileButtons.clear();
-      selectedTileId = null;
-      syncDetail(null);
+      tileDetails.clear();
+      if (!preserveSelection) {
+        selectedTileId = null;
+        hoveredTileId = null;
+      }
 
+      const desktopDims = readDesktopBoxOptions();
       const result = activeView === "categories"
         ? buildExpenseTreemap(categoryInputs, {
             otherId: OTHERS_CATEGORY_ID,
-            otherLabel: "Others"
+            otherLabel: "Others",
+            ...desktopDims
           })
-        : buildExpenseTreemap(pocketInputs);
+        : buildExpenseTreemap(pocketInputs, desktopDims);
 
       metaEl.setText(`${shortMonth} · ${formatMoney(result.total, exactFormat)}`);
 
@@ -1555,6 +1628,7 @@ export class FinPlansView extends ItemView {
           }
           breakdownSummary = parts.join(" · ");
         }
+        tileDetails.set(tile.id, { main: mainSummary, sub: breakdownSummary });
 
         const cell = map.createDiv({
           cls: "finplans-treemap-cell",
@@ -1582,14 +1656,23 @@ export class FinPlansView extends ItemView {
           }
         });
         tileButtons.set(tile.id, block);
+        if (isDesktop) {
+          block.addEventListener("pointerenter", (evt) => {
+            if (evt.pointerType === "mouse") {
+              hoveredTileId = tile.id;
+              syncDetail();
+            }
+          });
+          block.addEventListener("pointerleave", (evt) => {
+            if (evt.pointerType === "mouse" && hoveredTileId === tile.id) {
+              hoveredTileId = null;
+              syncDetail();
+            }
+          });
+        }
         block.addEventListener("click", () => {
-          if (selectedTileId === tile.id) {
-            selectedTileId = null;
-            syncDetail(null);
-          } else {
-            selectedTileId = tile.id;
-            syncDetail(mainSummary, breakdownSummary);
-          }
+          selectedTileId = selectedTileId === tile.id ? null : tile.id;
+          syncDetail();
         });
 
         if (tile.size === "xs") {
@@ -1608,7 +1691,24 @@ export class FinPlansView extends ItemView {
           });
         }
       }
+
+      if (selectedTileId && !tileDetails.has(selectedTileId)) {
+        selectedTileId = null;
+      }
+      if (hoveredTileId && !tileDetails.has(hoveredTileId)) {
+        hoveredTileId = null;
+      }
+      syncDetail();
     };
+
+    if (isDesktop) {
+      map.addEventListener("pointerleave", (evt) => {
+        if (evt.pointerType === "mouse" && hoveredTileId !== null) {
+          hoveredTileId = null;
+          syncDetail();
+        }
+      });
+    }
 
     const setActiveView = (next: ExpenseMapView): void => {
       if (activeView === next) {
@@ -1629,6 +1729,27 @@ export class FinPlansView extends ItemView {
 
     syncToggle();
     renderTreemap();
+
+    const resizeObserverCtor = (map.win as Window & typeof globalThis).ResizeObserver;
+    if (isDesktop && typeof resizeObserverCtor === "function") {
+      const updateBucket = (): string =>
+        `${Math.round(map.clientWidth / 24)}x${Math.round(map.clientHeight / 24)}`;
+      lastSizeBucket = updateBucket();
+      const observer = new resizeObserverCtor(() => {
+        if (!map.isConnected || map.clientWidth < 200 || map.clientHeight < 140) {
+          return;
+        }
+        const nextBucket = updateBucket();
+        if (nextBucket !== lastSizeBucket) {
+          lastSizeBucket = nextBucket;
+          renderTreemap(true);
+        }
+      });
+      observer.observe(map);
+      this.treemapResizeObserver = observer;
+    }
+
+    return true;
   }
 
   private renderPocketCard(
@@ -1697,7 +1818,7 @@ export class FinPlansView extends ItemView {
 
     const isInsideQuickBtn = (target: EventTarget | null): boolean =>
       isElement(target) &&
-      target.closest(".finplans-quick-add-btn") !== null;
+      target.closest(".finplans-card-actions") !== null;
 
     let longPressTimer: number | null = null;
     let longPressFired = false;
@@ -1801,7 +1922,38 @@ export class FinPlansView extends ItemView {
       amountRow.createSpan({ cls: "finplans-remaining-suffix", text: "Left" });
     }
 
-    const quickAddBtn = headerRow.createEl("button", {
+    const cardActions = headerRow.createDiv({ cls: "finplans-card-actions" });
+
+    const moreBtn = cardActions.createEl("button", {
+      cls: "finplans-card-more-btn",
+      attr: {
+        type: "button",
+        "aria-label": `Options for ${summary.pocket.name}`
+      }
+    });
+    setIcon(moreBtn, "more-vertical");
+    moreBtn.addEventListener("click", (evt) => {
+      evt.stopPropagation();
+      const anchor = evt.clientX === 0 && evt.clientY === 0
+        ? (() => {
+            const rect = moreBtn.getBoundingClientRect();
+            return { x: rect.left, y: rect.bottom + 4 };
+          })()
+        : { x: evt.clientX, y: evt.clientY };
+      this.openPocketContextMenu(anchor, month, summary, exactFormat, settings, isPastMonth);
+    });
+    moreBtn.addEventListener("keydown", (evt) => {
+      if (evt.key === "Enter" || evt.key === " ") {
+        evt.stopPropagation();
+      }
+    });
+    moreBtn.addEventListener("keyup", (evt) => {
+      if (evt.key === " ") {
+        evt.stopPropagation();
+      }
+    });
+
+    const quickAddBtn = cardActions.createEl("button", {
       cls: "finplans-quick-add-btn",
       attr: {
         type: "button",
@@ -1958,7 +2110,7 @@ export class FinPlansView extends ItemView {
 
     const exactFormat = this.store.getMoneyFormatOptions(false);
     const sym = exactFormat.currencySymbol;
-    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab");
+    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab finplans-root-reading");
 
     const openAddRecurring = (): void => {
       new PocketFormModal(this.app, sym, {
@@ -2158,7 +2310,7 @@ export class FinPlansView extends ItemView {
       filteredTotal += item.amount;
     }
 
-    const { root } = this.createViewShell(container);
+    const { root } = this.createViewShell(container, "finplans-root-reading finplans-root-expenses");
 
     const backLabel = returnTo.kind === "month"
       ? `Back to ${formatMonthLabel(returnTo.month)}`
@@ -2333,7 +2485,7 @@ export class FinPlansView extends ItemView {
     const exactFormat = this.store.getMoneyFormatOptions(false);
     const sym = exactFormat.currencySymbol;
 
-    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab");
+    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab finplans-root-medium");
 
     const openAddFund = (): void => {
       new FundFormModal(this.app, sym, {
@@ -2497,7 +2649,7 @@ export class FinPlansView extends ItemView {
 
     const isInsideQuickBtn = (target: EventTarget | null): boolean =>
       isElement(target) &&
-      target.closest(".finplans-quick-add-btn") !== null;
+      target.closest(".finplans-card-actions") !== null;
 
     let longPressTimer: number | null = null;
     let longPressFired = false;
@@ -2597,7 +2749,38 @@ export class FinPlansView extends ItemView {
       amountRow.createSpan({ cls: "finplans-status-pill is-success", text: "Goal met" });
     }
 
-    const quickBtn = headerRow.createEl("button", {
+    const cardActions = headerRow.createDiv({ cls: "finplans-card-actions" });
+
+    const moreBtn = cardActions.createEl("button", {
+      cls: "finplans-card-more-btn",
+      attr: {
+        type: "button",
+        "aria-label": `Options for ${summary.fund.name}`
+      }
+    });
+    setIcon(moreBtn, "more-vertical");
+    moreBtn.addEventListener("click", (evt) => {
+      evt.stopPropagation();
+      const anchor = evt.clientX === 0 && evt.clientY === 0
+        ? (() => {
+            const rect = moreBtn.getBoundingClientRect();
+            return { x: rect.left, y: rect.bottom + 4 };
+          })()
+        : { x: evt.clientX, y: evt.clientY };
+      this.openFundContextMenu(anchor, summary, fundsById, exactFormat, settings);
+    });
+    moreBtn.addEventListener("keydown", (evt) => {
+      if (evt.key === "Enter" || evt.key === " ") {
+        evt.stopPropagation();
+      }
+    });
+    moreBtn.addEventListener("keyup", (evt) => {
+      if (evt.key === " ") {
+        evt.stopPropagation();
+      }
+    });
+
+    const quickBtn = cardActions.createEl("button", {
       cls: "finplans-quick-add-btn",
       attr: {
         type: "button",
@@ -2762,7 +2945,7 @@ export class FinPlansView extends ItemView {
 
     const settings = this.store.getCurrentSettings();
     const cardFormat = this.store.getMoneyFormatOptions(true);
-    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab");
+    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab finplans-root-medium");
 
     const openPlanMonth = (): void => {
       const nextMonth = getDefaultNewMonthKey(allMonths, currentMonth);
@@ -2862,7 +3045,7 @@ export class FinPlansView extends ItemView {
 
   private renderSettingsView(container: HTMLElement): void {
     const settings = this.store.getCurrentSettings();
-    const { root } = this.createViewShell(container);
+    const { root } = this.createViewShell(container, "finplans-root-reading finplans-root-settings");
 
     const header = root.createEl("header", { cls: "finplans-page-header" });
     header.createEl("h1", {
@@ -2880,7 +3063,7 @@ export class FinPlansView extends ItemView {
       key: FinPlansSettingKey,
       onCommit?: () => void
     ): void => {
-      const row = card.createDiv({ cls: "finplans-setting-row is-stacked" });
+      const row = card.createDiv({ cls: "finplans-setting-row is-stacked is-control-row" });
       const info = row.createDiv({ cls: "finplans-setting-info" });
       info.createEl("label", { cls: "finplans-setting-name", text: label, attr: { for: id } });
       info.createDiv({ cls: "finplans-setting-desc", text: desc });
@@ -2916,7 +3099,7 @@ export class FinPlansView extends ItemView {
       options: Record<T, string>,
       key: FinPlansSettingKey
     ): void => {
-      const row = card.createDiv({ cls: "finplans-setting-row is-stacked" });
+      const row = card.createDiv({ cls: "finplans-setting-row is-stacked is-control-row" });
       const info = row.createDiv({ cls: "finplans-setting-info" });
       info.createEl("label", { cls: "finplans-setting-name", text: label, attr: { for: id } });
       info.createDiv({ cls: "finplans-setting-desc", text: desc });

@@ -2689,3 +2689,462 @@ body.is-mobile.has-native-chrome .modal-container.finplans-modal-container.finpl
   max-height: calc(var(--finplans-vvh, 100dvh) - max(20px, var(--safe-area-inset-top, env(safe-area-inset-top, 20px))) - 16px);
 }
 
+/* ==========================================================================
+   Shared desktop/mobile structural helpers (neutral on mobile)
+   ========================================================================== */
+
+.finplans-month-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.finplans-budget-body,
+.finplans-budget-pockets {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.finplans-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.finplans-container button.finplans-card-more-btn,
+.finplans-container button.finplans-desktop-add-btn,
+body.is-mobile.has-native-chrome .finplans-container button.finplans-desktop-add-btn {
+  display: none;
+}
+
+.finplans-treemap-detail.is-placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+/* ==========================================================================
+   Desktop-optimized workspace (scoped strictly to body:not(.is-mobile))
+   Uses CSS Container Queries so narrow split panes stay compact.
+   ========================================================================== */
+
+body:not(.is-mobile) .finplans-container {
+  container: finplans / inline-size;
+}
+
+body:not(.is-mobile) .finplans-budget-pockets {
+  container: pockets / inline-size;
+}
+
+/* Hide floating + bubble on desktop in favor of inline header action buttons */
+body:not(.is-mobile) .finplans-container button.finplans-fab {
+  display: none;
+}
+
+body:not(.is-mobile) .finplans-root-has-fab {
+  padding-bottom: 36px;
+}
+
+body:not(.is-mobile) .finplans-native-section-bar {
+  display: none;
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-native-add-btn,
+body:not(.is-mobile) .finplans-container button.finplans-desktop-add-btn {
+  display: inline-flex;
+  min-height: 32px;
+  height: auto;
+  padding: 0 12px;
+  border-radius: var(--finplans-radius-md);
+  font-size: 12.5px;
+  gap: 5px;
+}
+
+/* Top horizontal navigation bar (DOM-ordered first on desktop) */
+body:not(.is-mobile) .finplans-bottom-nav {
+  border-top: none;
+  border-bottom: 1px solid var(--finplans-border);
+  padding: 8px 20px;
+}
+
+body:not(.is-mobile) .finplans-bottom-nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 1080px;
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-nav-item {
+  flex-direction: row;
+  min-height: 34px;
+  padding: 6px 12px;
+  gap: 7px;
+  font-size: 13px;
+  border-radius: var(--finplans-radius-md);
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-nav-item:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-nav-item.is-active {
+  background: var(--finplans-accent-tint);
+  color: var(--finplans-accent);
+}
+
+body:not(.is-mobile) .finplans-nav-icon,
+body:not(.is-mobile) .finplans-nav-item.is-active .finplans-nav-icon {
+  width: auto;
+  height: auto;
+  background: transparent;
+}
+
+body:not(.is-mobile) .finplans-nav-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Route width scales & calibrated desktop spacing */
+body:not(.is-mobile) .finplans-root {
+  padding: 20px 24px 36px;
+  gap: 14px;
+}
+
+body:not(.is-mobile) .finplans-root-wide {
+  max-width: 1080px;
+}
+
+body:not(.is-mobile) .finplans-root-medium {
+  max-width: 920px;
+}
+
+body:not(.is-mobile) .finplans-root-reading {
+  max-width: 780px;
+}
+
+body:not(.is-mobile) .finplans-root-expenses {
+  max-width: 820px;
+}
+
+body:not(.is-mobile) .finplans-root-settings,
+body:not(.is-mobile) .finplans-root-setup {
+  max-width: 740px;
+}
+
+body:not(.is-mobile) .finplans-sticky-footer-row {
+  max-width: 740px;
+}
+
+/* Calibrated desktop typography & controls */
+body:not(.is-mobile) .finplans-month-title {
+  font-size: 20px;
+}
+
+body:not(.is-mobile) .finplans-hero-card {
+  padding: 16px 18px;
+  gap: 10px;
+}
+
+body:not(.is-mobile) .finplans-hero-value {
+  font-size: 26px;
+  overflow-wrap: break-word;
+}
+
+body:not(.is-mobile) .finplans-mini-card {
+  padding: 14px 16px;
+}
+
+body:not(.is-mobile) .finplans-mini-value {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+body:not(.is-mobile) .finplans-pocket-card {
+  padding: 14px 16px;
+}
+
+body:not(.is-mobile) .finplans-pocket-name {
+  font-size: 14px;
+}
+
+body:not(.is-mobile) .finplans-pocket-remaining {
+  font-size: 20px;
+  overflow-wrap: break-word;
+}
+
+body:not(.is-mobile) .finplans-history-card {
+  padding: 14px 16px;
+}
+
+body:not(.is-mobile) .finplans-template-card {
+  padding: 12px 14px;
+  min-height: 54px;
+}
+
+body:not(.is-mobile) .finplans-feed-row {
+  padding: 10px 14px;
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-circle-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-quick-add-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-quick-add-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-filter-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--finplans-radius-md);
+}
+
+body:not(.is-mobile) .finplans-container input.finplans-input,
+body:not(.is-mobile) .finplans-modal input.finplans-input,
+body:not(.is-mobile) .finplans-container select.finplans-select,
+body:not(.is-mobile) .finplans-modal select.finplans-select {
+  min-height: 36px;
+  font-size: 13.5px;
+}
+
+body:not(.is-mobile) .finplans-container input.finplans-input-lg,
+body:not(.is-mobile) .finplans-modal input.finplans-input-lg {
+  font-size: 18px;
+}
+
+body:not(.is-mobile) .finplans-btn-primary,
+body:not(.is-mobile) .finplans-btn-secondary,
+body:not(.is-mobile) .finplans-btn-danger {
+  min-height: 38px;
+  padding: 8px 14px;
+  font-size: 13.5px;
+}
+
+body:not(.is-mobile) .finplans-treemap-detail {
+  min-height: 34px;
+  justify-content: center;
+}
+
+/* Hover-revealed secondary menu (⋮) button on Pocket & Fund cards */
+body:not(.is-mobile) .finplans-container button.finplans-card-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--finplans-radius-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: opacity var(--finplans-transition), background-color var(--finplans-transition), color var(--finplans-transition);
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-card-more-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-card-more-btn:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+@media (hover: hover) {
+  body:not(.is-mobile) .finplans-container button.finplans-card-more-btn {
+    opacity: 0;
+  }
+
+  body:not(.is-mobile) .finplans-pocket-card:hover .finplans-card-more-btn,
+  body:not(.is-mobile) .finplans-pocket-card:focus-within .finplans-card-more-btn {
+    opacity: 1;
+  }
+
+  body:not(.is-mobile) .finplans-feed-row .finplans-circle-danger-btn {
+    opacity: 0.45;
+    transition: opacity var(--finplans-transition), background-color var(--finplans-transition), color var(--finplans-transition);
+  }
+
+  body:not(.is-mobile) .finplans-feed-row:hover .finplans-circle-danger-btn,
+  body:not(.is-mobile) .finplans-feed-row:focus-within .finplans-circle-danger-btn,
+  body:not(.is-mobile) .finplans-feed-row .finplans-circle-danger-btn.is-armed {
+    opacity: 1;
+  }
+}
+
+/* Snug desktop modals */
+body:not(.is-mobile) .modal.finplans-modal {
+  width: min(440px, 92vw);
+  max-width: 440px;
+  max-height: min(84vh, 720px);
+}
+
+body:not(.is-mobile) .modal.finplans-modal.finplans-modal-wide {
+  width: min(520px, 92vw);
+  max-width: 520px;
+}
+
+/* Narrow desktop split panes / sidebars */
+@container finplans (max-width: 520px) {
+  body:not(.is-mobile) .finplans-root {
+    padding: 14px 16px 28px;
+  }
+
+  body:not(.is-mobile) .finplans-month-header {
+    flex-wrap: wrap;
+  }
+}
+
+@container finplans (max-width: 500px) {
+  body:not(.is-mobile) .finplans-bottom-nav {
+    padding: 6px 10px;
+  }
+
+  body:not(.is-mobile) .finplans-container button.finplans-nav-item {
+    padding: 5px 8px;
+    gap: 5px;
+    font-size: 12px;
+  }
+}
+
+@container finplans (max-width: 400px) {
+  body:not(.is-mobile) .finplans-bottom-nav-inner {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+  }
+
+  body:not(.is-mobile) .finplans-container button.finplans-nav-item {
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 2px;
+    font-size: 10.5px;
+    min-height: 42px;
+  }
+}
+
+/* Medium desktop panes (620px+): 2-col lists, landscape treemap, tabular expenses, inline settings */
+@container finplans (min-width: 620px) {
+  body:not(.is-mobile) .finplans-root-medium .finplans-pocket-list,
+  body:not(.is-mobile) .finplans-root-reading .finplans-pocket-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  body:not(.is-mobile) .finplans-pocket-list > .finplans-empty-state {
+    grid-column: 1 / -1;
+  }
+
+  body:not(.is-mobile) .finplans-treemap {
+    height: 224px;
+  }
+
+  body:not(.is-mobile) .finplans-root-expenses .finplans-entry-info {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  body:not(.is-mobile) .finplans-root-expenses .finplans-entry-amount {
+    min-width: 84px;
+  }
+
+  body:not(.is-mobile) .finplans-root-expenses .finplans-entry-meta {
+    text-align: right;
+    flex: 1;
+    min-width: 0;
+  }
+
+  body:not(.is-mobile) .finplans-setting-row.is-control-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  body:not(.is-mobile) .finplans-setting-row.is-control-row .finplans-input,
+  body:not(.is-mobile) .finplans-setting-row.is-control-row .finplans-select {
+    width: 220px;
+    flex: 0 0 220px;
+  }
+}
+
+/* Wide-enough panes (780px+): 3-card horizontal summary strip without wrapping currency values */
+@container finplans (min-width: 780px) {
+  body:not(.is-mobile) .finplans-summary-section {
+    display: grid;
+    grid-template-columns: minmax(310px, 1.5fr) repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-items: stretch;
+  }
+
+  body:not(.is-mobile) .finplans-summary-pair {
+    display: contents;
+  }
+
+  body:not(.is-mobile) .finplans-summary-section button.finplans-mini-card {
+    align-items: flex-start;
+  }
+
+  body:not(.is-mobile) .finplans-summary-section .finplans-mini-content {
+    gap: 4px;
+  }
+}
+
+/* Wide desktop panes (860px+): two-column Budget body with sticky Expense map */
+@container finplans (min-width: 860px) {
+  body:not(.is-mobile) .finplans-budget-body.has-expense-map {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  body:not(.is-mobile) .finplans-budget-body.has-expense-map .finplans-expense-map {
+    position: sticky;
+    top: 16px;
+  }
+
+  body:not(.is-mobile) .finplans-budget-body.has-expense-map .finplans-treemap {
+    height: 286px;
+  }
+}
+
+/* Pockets grid adapts to the pockets column itself */
+@container pockets (min-width: 480px) {
+  body:not(.is-mobile) .finplans-budget-pockets .finplans-pocket-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+@container pockets (min-width: 800px) {
+  body:not(.is-mobile) .finplans-budget-pockets .finplans-pocket-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
