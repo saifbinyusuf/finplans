@@ -20,7 +20,11 @@ import type {
 } from "../types";
 import { FundFormModal } from "./FundFormModal";
 import { attachTwoTapConfirm } from "./confirmTap";
-import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
+import {
+  attachKeyboardSafeFocus,
+  attachMoneyMathInput,
+  formatExpressionPrefix
+} from "./moneyInput";
 
 export type IncomeActionTab = "add" | "move-to-fund" | "change";
 
@@ -171,8 +175,14 @@ export class IncomeActionModal extends Modal {
       }
     });
     amountInput.value = this.draftAmount;
-    attachMoneyShorthand(amountInput, sym, () => {
-      this.draftAmount = amountInput.value;
+    attachMoneyMathInput(amountInput, {
+      currencySymbol: sym,
+      moneyFormat: this.moneyFormat,
+      allowZero: false,
+      showStandalonePreview: true,
+      onChange: () => {
+        this.draftAmount = amountInput.value;
+      }
     });
 
     const noteField = form.createDiv({ cls: "finplans-field" });
@@ -346,14 +356,20 @@ export class IncomeActionModal extends Modal {
         return;
       }
       const nextUnallocated = summary.unallocated - parsed;
+      const prefix = formatExpressionPrefix(amountInput.value, parsed, this.moneyFormat);
       if (nextUnallocated < 0) {
         afterHint.addClass("is-negative");
       }
       afterHint.setText(
-        `Unallocated after: ${formatMoney(nextUnallocated, this.moneyFormat)}`
+        `${prefix}Unallocated after: ${formatMoney(nextUnallocated, this.moneyFormat)}`
       );
     };
-    attachMoneyShorthand(amountInput, sym, updateAfterHint);
+    attachMoneyMathInput(amountInput, {
+      currencySymbol: sym,
+      moneyFormat: this.moneyFormat,
+      allowZero: false,
+      onChange: updateAfterHint
+    });
     updateAfterHint();
 
     const noteField = form.createDiv({ cls: "finplans-field" });
@@ -465,8 +481,14 @@ export class IncomeActionModal extends Modal {
       }
     });
     baseInput.value = this.draftBase ?? formatInputAmount(plan.baseIncome);
-    attachMoneyShorthand(baseInput, sym, () => {
-      this.draftBase = baseInput.value;
+    attachMoneyMathInput(baseInput, {
+      currencySymbol: sym,
+      moneyFormat: this.moneyFormat,
+      allowZero: true,
+      showStandalonePreview: true,
+      onChange: () => {
+        this.draftBase = baseInput.value;
+      }
     });
 
     if (summary.extraIncomeTotal > 0) {

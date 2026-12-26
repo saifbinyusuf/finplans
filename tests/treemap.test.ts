@@ -130,9 +130,9 @@ describe("buildExpenseTreemap", () => {
       directOtherValue: 96_000,
       mergedNames: ["groceries", "medical", "transport"],
       mergedItems: [
-        { name: "groceries", value: 2_400 },
-        { name: "medical", value: 1_000 },
-        { name: "transport", value: 600 }
+        { id: "groceries", name: "groceries", value: 2_400 },
+        { id: "medical", name: "medical", value: 1_000 },
+        { id: "transport", name: "transport", value: 600 }
       ]
     });
 
@@ -144,7 +144,7 @@ describe("buildExpenseTreemap", () => {
       value: 2_000,
       percentLabel: "2%",
       directOtherValue: 0,
-      mergedItems: [{ name: "coffee", value: 2_000 }],
+      mergedItems: [{ id: "coffee", name: "coffee", value: 2_000 }],
       h: 18
     });
   });
@@ -214,9 +214,9 @@ describe("buildExpenseTreemap", () => {
       directOtherValue: 12_000,
       mergedNames: ["overflow", "tiny-a", "tiny-b"],
       mergedItems: [
-        { name: "overflow", value: 3_000 },
-        { name: "tiny-a", value: 2_500 },
-        { name: "tiny-b", value: 2_500 }
+        { id: "overflow", name: "overflow", value: 3_000 },
+        { id: "tiny-a", name: "tiny-a", value: 2_500 },
+        { id: "tiny-b", name: "tiny-b", value: 2_500 }
       ]
     });
     expect(tiles.map((t) => t.id).sort()).toEqual(["eat-outs", "groceries", "others", "rent"]);

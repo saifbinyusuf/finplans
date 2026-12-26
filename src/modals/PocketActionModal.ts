@@ -15,7 +15,11 @@ import {
   OTHERS_CATEGORY_ID,
   type PocketSummary
 } from "../types";
-import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
+import {
+  attachKeyboardSafeFocus,
+  attachMoneyMathInput,
+  formatExpressionPrefix
+} from "./moneyInput";
 
 type PocketActionTab = "expense" | "size";
 
@@ -198,14 +202,20 @@ export class PocketActionModal extends Modal {
         return;
       }
       const next = this.summary.remaining - parsed;
+      const prefix = formatExpressionPrefix(amountInput.value, parsed, this.moneyFormat);
       if (next < 0) {
         afterHint.addClass("is-negative");
-        afterHint.setText(`Over budget by ${formatMoney(-next, this.moneyFormat)}`);
+        afterHint.setText(`${prefix}Over budget by ${formatMoney(-next, this.moneyFormat)}`);
       } else {
-        afterHint.setText(`Remaining after: ${formatMoney(next, this.moneyFormat)}`);
+        afterHint.setText(`${prefix}Remaining after: ${formatMoney(next, this.moneyFormat)}`);
       }
     };
-    attachMoneyShorthand(amountInput, sym, updateAfterHint);
+    attachMoneyMathInput(amountInput, {
+      currencySymbol: sym,
+      moneyFormat: this.moneyFormat,
+      allowZero: false,
+      onChange: updateAfterHint
+    });
     updateAfterHint();
 
     const categoryField = form.createDiv({ cls: "finplans-field" });
@@ -430,12 +440,18 @@ export class PocketActionModal extends Modal {
         return;
       }
       const nextRemaining = parsed - this.summary.spent;
+      const prefix = formatExpressionPrefix(sizeInput.value, parsed, this.moneyFormat);
       previewEl.setText(
-        `New remaining after ${formatMoney(this.summary.spent, this.moneyFormat)} spent: ${formatMoney(nextRemaining, this.moneyFormat)}`
+        `${prefix}New remaining after ${formatMoney(this.summary.spent, this.moneyFormat)} spent: ${formatMoney(nextRemaining, this.moneyFormat)}`
       );
     };
     updatePreview();
-    attachMoneyShorthand(sizeInput, sym, updatePreview);
+    attachMoneyMathInput(sizeInput, {
+      currencySymbol: sym,
+      moneyFormat: this.moneyFormat,
+      allowZero: true,
+      onChange: updatePreview
+    });
 
     const { errorEl, submitBtn } = createPinnedModalFooter(
       modalContentEl,

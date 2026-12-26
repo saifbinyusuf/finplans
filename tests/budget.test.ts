@@ -5,6 +5,7 @@ import {
   computeMonthSummary,
   computeSpendProgress,
   createInitialPlanFromRecurring,
+  filterMonthExpenses,
   filterPocketSummaries,
   formatLocalDateTime,
   formatMonthLabel,
@@ -17,11 +18,12 @@ import {
   isExpenseCategory,
   isValidMonthKey,
   mergeMissingRecurringPockets,
+  movePocketBudgetInPlan,
   orderPocketSummaries,
   parseMonthKey,
   syncPlanRecurringFlags
 } from "../src/logic/budget";
-import type { ExpenseEntry, FundTransaction, MonthlyPlan, RecurringConfig } from "../src/types";
+import { DEFAULT_EXPENSE_CATEGORIES, type ExpenseEntry, type FundTransaction, type MonthExpenseItem, type MonthlyPlan, type RecurringConfig } from "../src/types";
 
 describe("month key helpers", () => {
   it("validates and formats YYYY-MM keys", () => {
@@ -596,5 +598,106 @@ describe("computeSpendProgress", () => {
       remainingPercentLabel: "Over budget",
       isOverspent: true
     });
+  });
+});
+
+describe("movePocketBudgetInPlan", () => {
+  const plan: MonthlyPlan = {
+    month: "2026-12",
+    baseIncome: 5000000,
+    extraIncomes: [],
+    pockets: [
+      { id: "p1", name: "Groceries", amount: 1500000, isRecurring: true },
+      { id: "p2", name: "Dining", amount: 500000, isRecurring: false }
+    ]
+  };
+
+  it("moves budget atomically while keeping total allocated and unallocated invariant", () => {
+    const updated = movePocketBudgetInPlan(plan, "p1", "p2", 300000);
+    expect(updated.pockets[0]?.amount).toBe(1200000);
+    expect(updated.pockets[1]?.amount).toBe(800000);
+    expect(computeMonthSummary(updated, []).unallocated).toBe(
+      computeMonthSummary(plan, []).unallocated
+    );
+  });
+
+  it("rejects zero, negative, self, missing, and over-budget moves", () => {
+    expect(() => movePocketBudgetInPlan(plan, "p1", "p2", 0)).toThrow();
+    expect(() => movePocketBudgetInPlan(plan, "p1", "p2", -100)).toThrow();
+    expect(() => movePocketBudgetInPlan(plan, "p1", "p1", 1000)).toThrow();
+    expect(() => movePocketBudgetInPlan(plan, "p1", "missing", 1000)).toThrow();
+    expect(() => movePocketBudgetInPlan(plan, "p2", "p1", 600000)).toThrow();
+  });
+});
+
+describe("filterMonthExpenses", () => {
+  const items: MonthExpenseItem[] = [
+    {
+      filePath: "e1.md",
+      pocketId: "p1",
+      pocketName: "Daily food",
+      amount: 25000,
+      category: "groceries",
+      note: "Milk and eggs",
+      createdAt: "2026-12-10T10:00:00.000Z"
+    },
+    {
+      filePath: "e2.md",
+      pocketId: "p2",
+      pocketName: "Commute",
+      amount: 10000,
+      note: "Transport",
+      createdAt: "2026-12-11T10:00:00.000Z"
+    },
+    {
+      filePath: "e3.md",
+      pocketId: "p1",
+      pocketName: "Daily food",
+      amount: 50000,
+      category: "eat-outs",
+      note: "Burger night",
+      createdAt: "2026-12-12T10:00:00.000Z"
+    }
+  ];
+
+  it("filters by pocket IDs, resolved category IDs, query, and combinations", () => {
+    expect(
+      filterMonthExpenses(items, DEFAULT_EXPENSE_CATEGORIES, {
+        pocketIds: new Set(["p1"])
+      }).map((x) => x.filePath)
+    ).toEqual(["e1.md", "e3.md"]);
+
+    // Matches dynamically note-resolved category ("Transport")
+    expect(
+      filterMonthExpenses(items, DEFAULT_EXPENSE_CATEGORIES, {
+        categoryIds: new Set(["transport"])
+      }).map((x) => x.filePath)
+    ).toEqual(["e2.md"]);
+
+    // Case-insensitive search across note, pocket name, and category label
+    expect(
+      filterMonthExpenses(items, DEFAULT_EXPENSE_CATEGORIES, { query: "milk" }).map(
+        (x) => x.filePath
+      )
+    ).toEqual(["e1.md"]);
+    expect(
+      filterMonthExpenses(items, DEFAULT_EXPENSE_CATEGORIES, { query: "commute" }).map(
+        (x) => x.filePath
+      )
+    ).toEqual(["e2.md"]);
+    expect(
+      filterMonthExpenses(items, DEFAULT_EXPENSE_CATEGORIES, { query: "eat-outs" }).map(
+        (x) => x.filePath
+      )
+    ).toEqual(["e3.md"]);
+
+    // Combined filter
+    expect(
+      filterMonthExpenses(items, DEFAULT_EXPENSE_CATEGORIES, {
+        pocketIds: new Set(["p1"]),
+        categoryIds: new Set(["eat-outs"]),
+        query: "burger"
+      }).map((x) => x.filePath)
+    ).toEqual(["e3.md"]);
   });
 });

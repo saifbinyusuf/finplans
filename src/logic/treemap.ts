@@ -27,7 +27,7 @@ export interface TreemapTile {
   /** Direct amount tagged explicitly as `otherId` (before absorbing `< minShare` items). */
   directOtherValue: MinorUnits;
   /** Overflow/tiny buckets absorbed into this tile, sorted descending by value. */
-  mergedItems: ReadonlyArray<{ name: string; value: MinorUnits }>;
+  mergedItems: ReadonlyArray<{ id: string; name: string; value: MinorUnits }>;
   /** Names of overflow/tiny buckets absorbed into this tile (empty for non-other tiles). */
   mergedNames: string[];
   /** Rank among non-other tiles (0 = largest); used to pick a colour tone. */
@@ -73,7 +73,7 @@ interface Slot {
   source: TreemapInput;
   isOther: boolean;
   directOtherValue: MinorUnits;
-  mergedItems: ReadonlyArray<{ name: string; value: MinorUnits }>;
+  mergedItems: ReadonlyArray<{ id: string; name: string; value: MinorUnits }>;
   area: number;
 }
 
@@ -316,7 +316,11 @@ export function buildExpenseTreemap(
     const directOtherValue = explicitOther?.value ?? 0;
     const overflowValue = overflowMerged.reduce((sum, item) => sum + item.value, 0);
     const otherValue = directOtherValue + overflowValue;
-    const mergedItems = overflowMerged.map((item) => ({ name: item.name, value: item.value }));
+    const mergedItems = overflowMerged.map((item) => ({
+      id: item.id,
+      name: item.name,
+      value: item.value
+    }));
     slots.push({
       source: { id: otherId ?? TREEMAP_OTHER_ID, name: otherLabel, value: otherValue },
       isOther: true,

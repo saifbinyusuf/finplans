@@ -6,7 +6,7 @@ import {
 import { type App, Modal, Notice } from "obsidian";
 import { formatInputAmount, parseMoneyInput } from "../logic/money";
 import type { MinorUnits } from "../types";
-import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
+import { attachKeyboardSafeFocus, attachMoneyMathInput } from "./moneyInput";
 
 export interface FundFormConfig {
   mode: "create" | "edit";
@@ -93,7 +93,11 @@ export class FundFormModal extends Modal {
     if (this.config.initialTarget !== undefined && this.config.initialTarget > 0) {
       targetInput.value = formatInputAmount(this.config.initialTarget);
     }
-    attachMoneyShorthand(targetInput, this.currencySymbol);
+    attachMoneyMathInput(targetInput, {
+      currencySymbol: this.currencySymbol,
+      allowZero: false,
+      showStandalonePreview: true
+    });
 
     nameInput.addEventListener("keydown", (evt) => {
       if (

@@ -19,21 +19,20 @@ export function fromMinorUnits(minor: MinorUnits): number {
 }
 
 /**
- * Parses a user-entered monetary string into exact integer minor units.
- * Accepts optional commas, whitespace, an optional currency symbol prefix/suffix,
+ * Parses a single non-negative monetary term (no `+`/`-` operators),
+ * accepting optional commas, whitespace, an optional currency symbol prefix/suffix,
  * and an optional trailing `k`/`K` shorthand multiplier (e.g. `5k` -> 5000).
- * Returns null for empty, negative, non-numeric, or over-precise inputs.
  */
-export function parseMoneyInput(
+export function parseMoneyTerm(
   raw: string,
-  options?: { allowZero?: boolean; currencySymbol?: string }
+  currencySymbol?: string
 ): MinorUnits | null {
   let cleaned = raw.trim();
   if (!cleaned) {
     return null;
   }
 
-  const symbol = options?.currencySymbol?.trim();
+  const symbol = currencySymbol?.trim();
   if (symbol) {
     if (cleaned.startsWith(symbol)) {
       cleaned = cleaned.slice(symbol.length).trim();
@@ -91,18 +90,103 @@ export function parseMoneyInput(
     return null;
   }
 
-  const allowZero = options?.allowZero ?? false;
-  if (!allowZero && minor <= 0) {
-    return null;
-  }
-
   return minor;
 }
 
 /**
- * Expands `k`/`K` shorthand (e.g. `"5k"` -> `"5000"`, `"5.5k"` -> `"5500"`)
- * for live input auto-conversion. Returns `null` if the input does not end with `k`/`K`
- * or is invalid.
+ * Returns true when `raw` contains an infix `+` or `-` (or Unicode `−`) operator
+ * after the first character (so a standalone negative number like `"-100"` returns false).
+ */
+export function hasMoneyExpression(raw: string): boolean {
+  const normalized = raw.trim().replace(/\u2212/g, "-");
+  if (normalized.length <= 1) {
+    return false;
+  }
+  return /[+-]/.test(normalized.slice(1));
+}
+
+/**
+ * Parses a user-entered monetary string or inline `+`/`-` expression into exact
+ * integer minor units. Accepts optional commas, whitespace, an optional currency symbol
+ * prefix/suffix, Unicode minus (`−`), and trailing `k`/`K` shorthand multipliers per term
+ * (e.g. `250+180`, `5k+2.5k`, `500 - 50`).
+ * Returns null for empty, negative-result, non-numeric, or over-precise inputs.
+ */
+export function parseMoneyInput(
+  raw: string,
+  options?: { allowZero?: boolean; currencySymbol?: string }
+): MinorUnits | null {
+  const normalized = raw.trim().replace(/\u2212/g, "-");
+  if (!normalized || normalized.startsWith("+") || normalized.startsWith("-")) {
+    return null;
+  }
+
+  const parts = normalized.split(/([+-])/);
+  if (parts.length % 2 === 0) {
+    return null;
+  }
+
+  const first = parseMoneyTerm(parts[0] ?? "", options?.currencySymbol);
+  if (first === null) {
+    return null;
+  }
+
+  let total = first;
+  for (let i = 1; i < parts.length; i += 2) {
+    const op = parts[i];
+    const termRaw = parts[i + 1] ?? "";
+    const term = parseMoneyTerm(termRaw, options?.currencySymbol);
+    if (term === null) {
+      return null;
+    }
+    total = op === "-" ? total - term : total + term;
+    if (!Number.isSafeInteger(total)) {
+      return null;
+    }
+  }
+
+  if (total < 0) {
+    return null;
+  }
+
+  const allowZero = options?.allowZero ?? false;
+  if (!allowZero && total <= 0) {
+    return null;
+  }
+
+  return total;
+}
+
+/**
+ * Evaluates a trailing `=` on a monetary input (e.g. `"250+180="` -> `"430"`).
+ * Returns `null` when the input does not end with `=` or the expression is invalid.
+ */
+export function evaluateMoneyEquals(
+  raw: string,
+  currencySymbol?: string
+): string | null {
+  const trimmedEnd = raw.trimEnd();
+  if (!trimmedEnd.endsWith("=")) {
+    return null;
+  }
+  const before = trimmedEnd.slice(0, -1).trim();
+  if (!before) {
+    return null;
+  }
+  const minor = parseMoneyInput(before, {
+    allowZero: true,
+    currencySymbol
+  });
+  if (minor === null) {
+    return null;
+  }
+  return formatInputAmount(minor);
+}
+
+/**
+ * Expands `k`/`K` shorthand (e.g. `"5k"` -> `"5000"`, `"5.5k"` -> `"5500"`,
+ * `"5000+2k"` -> `"5000+2000"`) for live input auto-conversion.
+ * Returns `null` if the input does not end with `k`/`K` or is invalid.
  */
 export function expandMoneyShorthand(
   raw: string,
@@ -112,6 +196,26 @@ export function expandMoneyShorthand(
   if (!/[kK]$/.test(trimmed)) {
     return null;
   }
+
+  const normalized = trimmed.replace(/\u2212/g, "-");
+  const lastPlus = normalized.lastIndexOf("+");
+  const lastMinus = normalized.lastIndexOf("-");
+  const lastOpIdx = Math.max(lastPlus, lastMinus);
+
+  if (lastOpIdx > 0) {
+    const leadingOffset = raw.length - raw.trimStart().length;
+    const exactPrefix = raw.slice(0, leadingOffset + lastOpIdx + 1);
+    const tail = normalized.slice(lastOpIdx + 1);
+    if (!exactPrefix.trim() || /^[+\-\u2212]$/.test(exactPrefix.trim())) {
+      return null;
+    }
+    const termMinor = parseMoneyTerm(tail, currencySymbol);
+    if (termMinor === null) {
+      return null;
+    }
+    return `${exactPrefix}${formatInputAmount(termMinor)}`;
+  }
+
   const minor = parseMoneyInput(trimmed, {
     allowZero: true,
     currencySymbol

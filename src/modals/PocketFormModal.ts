@@ -6,7 +6,7 @@ import {
 import { type App, Modal, Notice } from "obsidian";
 import { formatInputAmount, parseMoneyInput } from "../logic/money";
 import type { MinorUnits } from "../types";
-import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
+import { attachKeyboardSafeFocus, attachMoneyMathInput } from "./moneyInput";
 
 export type PocketFormConfig =
   | {
@@ -133,7 +133,11 @@ export class PocketFormModal extends Modal {
       ) {
         amountInput.value = formatInputAmount(this.config.initialAmount);
       }
-      attachMoneyShorthand(amountInput, this.currencySymbol);
+      attachMoneyMathInput(amountInput, {
+        currencySymbol: this.currencySymbol,
+        allowZero: true,
+        showStandalonePreview: true
+      });
     }
 
     if (amountInput) {

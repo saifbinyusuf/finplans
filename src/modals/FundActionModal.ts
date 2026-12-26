@@ -8,7 +8,11 @@ import { formatMonthLabel } from "../logic/budget";
 import { getDefaultFundTargetMonth } from "../logic/funds";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import type { Fund, FundSummary, MinorUnits, MoneyFormatOptions } from "../types";
-import { attachKeyboardSafeFocus, attachMoneyShorthand } from "./moneyInput";
+import {
+  attachKeyboardSafeFocus,
+  attachMoneyMathInput,
+  formatExpressionPrefix
+} from "./moneyInput";
 
 type FundActionTab = "move" | "deposit" | "withdraw";
 type MoveTargetKind = "month" | "fund";
@@ -310,16 +314,22 @@ export class FundActionModal extends Modal {
         afterHint.setText("");
         return;
       }
+      const prefix = formatExpressionPrefix(amountInput.value, parsed, this.moneyFormat);
       if (parsed > this.summary.balance) {
         afterHint.addClass("is-negative");
-        afterHint.setText("Exceeds fund balance");
+        afterHint.setText(`${prefix}Exceeds fund balance`);
       } else {
         afterHint.setText(
-          `Balance after: ${formatMoney(this.summary.balance - parsed, this.moneyFormat)}`
+          `${prefix}Balance after: ${formatMoney(this.summary.balance - parsed, this.moneyFormat)}`
         );
       }
     };
-    attachMoneyShorthand(amountInput, sym, updateAfterHint);
+    attachMoneyMathInput(amountInput, {
+      currencySymbol: sym,
+      moneyFormat: this.moneyFormat,
+      allowZero: false,
+      onChange: updateAfterHint
+    });
     updateAfterHint();
 
     const noteField = form.createDiv({ cls: "finplans-field" });
@@ -479,11 +489,17 @@ export class FundActionModal extends Modal {
         afterHint.setText("");
         return;
       }
+      const prefix = formatExpressionPrefix(amountInput.value, parsed, this.moneyFormat);
       afterHint.setText(
-        `Balance after: ${formatMoney(this.summary.balance + parsed, this.moneyFormat)}`
+        `${prefix}Balance after: ${formatMoney(this.summary.balance + parsed, this.moneyFormat)}`
       );
     };
-    attachMoneyShorthand(amountInput, sym, updateAfterHint);
+    attachMoneyMathInput(amountInput, {
+      currencySymbol: sym,
+      moneyFormat: this.moneyFormat,
+      allowZero: false,
+      onChange: updateAfterHint
+    });
     updateAfterHint();
 
     const noteField = form.createDiv({ cls: "finplans-field" });
@@ -609,16 +625,22 @@ export class FundActionModal extends Modal {
         afterHint.setText("");
         return;
       }
+      const prefix = formatExpressionPrefix(amountInput.value, parsed, this.moneyFormat);
       if (parsed > this.summary.balance) {
         afterHint.addClass("is-negative");
-        afterHint.setText("Exceeds fund balance");
+        afterHint.setText(`${prefix}Exceeds fund balance`);
       } else {
         afterHint.setText(
-          `Balance after: ${formatMoney(this.summary.balance - parsed, this.moneyFormat)}`
+          `${prefix}Balance after: ${formatMoney(this.summary.balance - parsed, this.moneyFormat)}`
         );
       }
     };
-    attachMoneyShorthand(amountInput, sym, updateAfterHint);
+    attachMoneyMathInput(amountInput, {
+      currencySymbol: sym,
+      moneyFormat: this.moneyFormat,
+      allowZero: false,
+      onChange: updateAfterHint
+    });
     updateAfterHint();
 
     const noteField = form.createDiv({ cls: "finplans-field" });

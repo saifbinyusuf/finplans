@@ -16,6 +16,7 @@ import {
   computeMonthSummary,
   computeSpendProgress,
   createInitialPlanFromRecurring,
+  filterMonthExpenses,
   filterPocketSummaries,
   formatLocalTime,
   formatMonthLabel,
@@ -44,16 +45,23 @@ import { buildExpenseTreemap } from "../logic/treemap";
 import { formatInputAmount, formatMoney, parseMoneyInput } from "../logic/money";
 import { ChangeMonthModal } from "../modals/ChangeMonthModal";
 import { ConfirmDeleteModal } from "../modals/ConfirmDeleteModal";
+import { ExpenseEditModal } from "../modals/ExpenseEditModal";
 import { FundActionModal } from "../modals/FundActionModal";
 import { FundFormModal } from "../modals/FundFormModal";
 import { FundHistoryModal } from "../modals/FundHistoryModal";
 import { IncomeActionModal, type IncomeActionTab, type IncomeModalSnapshot } from "../modals/IncomeActionModal";
+import { MoveBudgetModal } from "../modals/MoveBudgetModal";
 import { PocketActionModal } from "../modals/PocketActionModal";
 import { PocketExpensesModal } from "../modals/PocketExpensesModal";
 import { PocketFormModal } from "../modals/PocketFormModal";
 import { attachTwoTapConfirm } from "../modals/confirmTap";
 import { watchKeyboard } from "../modals/keyboardLayout";
-import { attachKeyboardSafeFocus, attachMoneyShorthand } from "../modals/moneyInput";
+import {
+  attachKeyboardSafeFocus,
+  attachMoneyMathInput,
+  attachMoneyShorthand
+} from "../modals/moneyInput";
+import { attachDragReorder } from "./dragReorder";
 import {
   CURRENCY_POSITION_OPTIONS,
   DECIMAL_DISPLAY_OPTIONS,
@@ -132,11 +140,16 @@ export class FinPlansView extends ItemView {
   private savedScrollTop = 0;
   private pendingHighlightPocketId: string | null = null;
   private pendingHighlightFundId: string | null = null;
-  private selectedExpensesPocketId: string | null = null;
+  private selectedExpensesPocketIds: string[] | null = null;
+  private selectedExpensesCategoryIds: string[] | null = null;
+  private expensesSearchQuery = "";
   private activeMonthContext: ActiveMonthContext | null = null;
   private setupRefreshHandler: (() => void) | null = null;
   private stopKeyboardWatch: (() => void) | null = null;
   private treemapResizeObserver: ResizeObserver | null = null;
+  private activeDragCleanup: (() => void) | null = null;
+  private isDragging = false;
+  private suppressExternalRefreshUntil = 0;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -193,6 +206,9 @@ export class FinPlansView extends ItemView {
   async onClose(): Promise<void> {
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = null;
+    this.activeDragCleanup?.();
+    this.activeDragCleanup = null;
+    this.isDragging = false;
     this.treemapResizeObserver?.disconnect();
     this.treemapResizeObserver = null;
     this.contentEl.empty();
@@ -215,6 +231,9 @@ export class FinPlansView extends ItemView {
     }
 
     if (source === "external") {
+      if (this.isDragging || Date.now() < this.suppressExternalRefreshUntil) {
+        return;
+      }
       if (
         (isHTMLInputElement(activeEl) ||
           isHTMLTextAreaElement(activeEl) ||
@@ -249,7 +268,10 @@ export class FinPlansView extends ItemView {
   private createViewShell(
     container: HTMLElement,
     extraRootClass?: string
-  ): { stage: HTMLElement; root: HTMLElement } {
+  ): { stage: HTMLElement; scroll: HTMLElement; root: HTMLElement } {
+    this.activeDragCleanup?.();
+    this.activeDragCleanup = null;
+    this.isDragging = false;
     this.treemapResizeObserver?.disconnect();
     this.treemapResizeObserver = null;
     const key = this.routeKey();
@@ -264,7 +286,7 @@ export class FinPlansView extends ItemView {
     const scroll = stage.createDiv({ cls: "finplans-scroll" });
     const rootCls = extraRootClass ? `finplans-root ${extraRootClass}` : "finplans-root";
     const root = scroll.createEl("main", { cls: rootCls });
-    return { stage, root };
+    return { stage, scroll, root };
   }
 
   private renderFab(stage: HTMLElement, ariaLabel: string, onClick: () => void): void {
@@ -708,9 +730,15 @@ export class FinPlansView extends ItemView {
       });
     };
 
-    attachMoneyShorthand(incomeEl, sym, () => {
-      draft.incomeInput = incomeEl.value;
-      updatePreview();
+    attachMoneyMathInput(incomeEl, {
+      currencySymbol: sym,
+      moneyFormat: exactFormat,
+      allowZero: true,
+      showStandalonePreview: true,
+      onChange: () => {
+        draft.incomeInput = incomeEl.value;
+        updatePreview();
+      }
     });
 
     // Draft pockets section
@@ -913,7 +941,7 @@ export class FinPlansView extends ItemView {
         .setTitle("See expenses")
         .setIcon("list")
         .onClick(() => {
-          this.selectedExpensesPocketId = null;
+          this.resetExpensesFilters();
           this.route = { kind: "expenses", month: plan.month, returnTo: returnRoute };
           void this.render();
         });
@@ -1078,6 +1106,12 @@ export class FinPlansView extends ItemView {
     };
   }
 
+  private resetExpensesFilters(): void {
+    this.selectedExpensesPocketIds = null;
+    this.selectedExpensesCategoryIds = null;
+    this.expensesSearchQuery = "";
+  }
+
   private renderMonthWorkspace(
     container: HTMLElement,
     plan: MonthlyPlan,
@@ -1100,7 +1134,7 @@ export class FinPlansView extends ItemView {
     this.lastBudgetRoute = returnRoute;
     this.activeMonthContext = { plan, summary, currentMonth, returnRoute };
 
-    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab finplans-root-wide");
+    const { stage, scroll, root } = this.createViewShell(container, "finplans-root-has-fab finplans-root-wide");
 
     if (monthKind !== "current") {
       const bannerCls = monthKind === "upcoming"
@@ -1334,7 +1368,7 @@ export class FinPlansView extends ItemView {
     });
 
     heroCard.addEventListener("click", () => {
-      this.selectedExpensesPocketId = null;
+      this.resetExpensesFilters();
       this.route = { kind: "expenses", month: plan.month, returnTo: returnRoute };
       void this.render();
     });
@@ -1425,7 +1459,51 @@ export class FinPlansView extends ItemView {
         void this.render();
       });
     } else {
+      const dragHandle = attachDragReorder({
+        listEl: pocketsContainer,
+        scrollEl: scroll,
+        containerEl: container,
+        itemSelector: ".finplans-pocket-card",
+        ignoreSelector: ".finplans-card-actions, button, input, select, a",
+        onDragStateChange: (dragging) => {
+          this.isDragging = dragging;
+        },
+        onCommitOrder: async (_zone, orderedIds) => {
+          this.suppressExternalRefreshUntil = Date.now() + 700;
+          try {
+            const updatedPlan = await this.store.reorderMonthPockets(plan.month, orderedIds);
+            if (this.activeMonthContext && this.activeMonthContext.plan.month === plan.month) {
+              const summaryById = new Map(
+                this.activeMonthContext.summary.pockets.map((ps) => [ps.pocket.id, ps])
+              );
+              const reorderedSummaries: PocketSummary[] = [];
+              for (const p of updatedPlan.pockets) {
+                const existing = summaryById.get(p.id);
+                if (existing) {
+                  reorderedSummaries.push(existing);
+                }
+              }
+              this.activeMonthContext = {
+                ...this.activeMonthContext,
+                plan: updatedPlan,
+                summary: {
+                  ...this.activeMonthContext.summary,
+                  pockets: reorderedSummaries
+                }
+              };
+            }
+          } catch (err) {
+            new Notice(err instanceof Error ? err.message : "Failed to reorder pockets.");
+            await this.render();
+          }
+        }
+      });
+      this.activeDragCleanup = dragHandle.destroy;
+
       for (const pocketSummary of orderedPockets) {
+        const dragZone = settings.fadeEmptyPockets
+          ? (pocketSummary.remaining === 0 ? "depleted" : "active")
+          : "all";
         this.renderPocketCard(
           pocketsContainer,
           plan.month,
@@ -1433,7 +1511,9 @@ export class FinPlansView extends ItemView {
           cardFormat,
           exactFormat,
           settings,
-          isPastMonth
+          isPastMonth,
+          dragZone,
+          dragHandle.wasRecentlyDragged
         );
       }
     }
@@ -1444,7 +1524,8 @@ export class FinPlansView extends ItemView {
       summary,
       cardFormat,
       exactFormat,
-      settings
+      settings,
+      returnRoute
     );
     if (hasExpenseMap) {
       budgetBody.addClass("has-expense-map");
@@ -1462,7 +1543,8 @@ export class FinPlansView extends ItemView {
     summary: MonthBudgetSummary,
     _cardFormat: MoneyFormatOptions,
     exactFormat: MoneyFormatOptions,
-    settings: FinPlansSettings
+    settings: FinPlansSettings,
+    returnRoute: ReturnRoute
   ): boolean {
     const categories = normalizeExpenseCategories(settings.expenseCategories);
     const categoryInputs = aggregateExpensesByCategory(
@@ -1488,7 +1570,13 @@ export class FinPlansView extends ItemView {
       : "categories";
     let selectedTileId: string | null = null;
     let hoveredTileId: string | null = null;
-    const tileDetails = new Map<string, { main: string; sub: string | null }>();
+    interface TileDetailEntry {
+      main: string;
+      sub: string | null;
+      drillKind: ExpenseMapView;
+      drillIds: string[];
+    }
+    const tileDetails = new Map<string, TileDetailEntry>();
 
     const section = root.createEl("section", { cls: "finplans-expense-map" });
     const header = section.createDiv({ cls: "finplans-expense-map-header" });
@@ -1531,6 +1619,22 @@ export class FinPlansView extends ItemView {
 
     const tileButtons = new Map<string, HTMLButtonElement>();
 
+    const openTileExpenses = (entry: TileDetailEntry): void => {
+      if (entry.drillIds.length === 0) {
+        return;
+      }
+      this.expensesSearchQuery = "";
+      if (entry.drillKind === "categories") {
+        this.selectedExpensesCategoryIds = [...entry.drillIds];
+        this.selectedExpensesPocketIds = null;
+      } else {
+        this.selectedExpensesPocketIds = [...entry.drillIds];
+        this.selectedExpensesCategoryIds = null;
+      }
+      this.route = { kind: "expenses", month, returnTo: returnRoute };
+      void this.render();
+    };
+
     const syncDetail = (): void => {
       for (const [id, btn] of tileButtons.entries()) {
         const selected = id === selectedTileId;
@@ -1541,9 +1645,25 @@ export class FinPlansView extends ItemView {
       const entry = activeId ? tileDetails.get(activeId) : undefined;
       detailEl.empty();
       if (entry) {
-        detailEl.createDiv({ cls: "finplans-treemap-detail-main", text: entry.main });
+        const textWrap = detailEl.createDiv({ cls: "finplans-treemap-detail-text" });
+        textWrap.createDiv({ cls: "finplans-treemap-detail-main", text: entry.main });
         if (entry.sub) {
-          detailEl.createDiv({ cls: "finplans-treemap-detail-sub", text: entry.sub });
+          textWrap.createDiv({ cls: "finplans-treemap-detail-sub", text: entry.sub });
+        }
+        if (selectedTileId !== null && activeId === selectedTileId && entry.drillIds.length > 0) {
+          const actionBtn = detailEl.createEl("button", {
+            cls: "finplans-treemap-action-btn",
+            attr: { type: "button" }
+          });
+          actionBtn.createSpan({ text: "View expenses" });
+          const arrowIcon = actionBtn.createSpan({
+            cls: "finplans-btn-icon",
+            attr: { "aria-hidden": "true" }
+          });
+          setIcon(arrowIcon, "arrow-right");
+          actionBtn.addEventListener("click", () => {
+            openTileExpenses(entry);
+          });
         }
         detailEl.removeClass("is-empty");
         detailEl.removeClass("is-placeholder");
@@ -1628,7 +1748,20 @@ export class FinPlansView extends ItemView {
           }
           breakdownSummary = parts.join(" · ");
         }
-        tileDetails.set(tile.id, { main: mainSummary, sub: breakdownSummary });
+        const drillIds = activeView === "categories"
+          ? tile.isOther
+            ? [OTHERS_CATEGORY_ID, ...tile.mergedItems.map((m) => m.id)]
+            : [tile.id]
+          : tile.isOther
+            ? tile.mergedItems.map((m) => m.id)
+            : [tile.id];
+        const detailEntry: TileDetailEntry = {
+          main: mainSummary,
+          sub: breakdownSummary,
+          drillKind: activeView,
+          drillIds
+        };
+        tileDetails.set(tile.id, detailEntry);
 
         const cell = map.createDiv({
           cls: "finplans-treemap-cell",
@@ -1668,6 +1801,9 @@ export class FinPlansView extends ItemView {
               hoveredTileId = null;
               syncDetail();
             }
+          });
+          block.addEventListener("dblclick", () => {
+            openTileExpenses(detailEntry);
           });
         }
         block.addEventListener("click", () => {
@@ -1759,7 +1895,9 @@ export class FinPlansView extends ItemView {
     cardFormat: MoneyFormatOptions,
     exactFormat: MoneyFormatOptions,
     settings: FinPlansSettings,
-    isPastMonth: boolean
+    isPastMonth: boolean,
+    dragZone: string,
+    wasRecentlyDragged: () => boolean
   ): void {
     const isDepleted = settings.fadeEmptyPockets && summary.remaining === 0;
     const isOverspent = summary.remaining < 0;
@@ -1780,6 +1918,8 @@ export class FinPlansView extends ItemView {
       attr: {
         role: "button",
         tabindex: "0",
+        "data-drag-id": summary.pocket.id,
+        "data-drag-zone": dragZone,
         "aria-label": `${summary.pocket.name}, ${isOverspent ? "over by" : "remaining"} ${formatMoney(Math.abs(summary.remaining), cardFormat)}`
       }
     });
@@ -1820,63 +1960,25 @@ export class FinPlansView extends ItemView {
       isElement(target) &&
       target.closest(".finplans-card-actions") !== null;
 
-    let longPressTimer: number | null = null;
-    let longPressFired = false;
-    let lastMenuAt = 0;
-    let startX = 0;
-    let startY = 0;
-
-    const openMenuAt = (x: number, y: number): void => {
-      lastMenuAt = Date.now();
-      this.openPocketContextMenu({ x, y }, month, summary, exactFormat, settings, isPastMonth);
-    };
-    const cancelLongPress = (): void => {
-      if (longPressTimer !== null) {
-        window.clearTimeout(longPressTimer);
-        longPressTimer = null;
-      }
-    };
-
-    card.addEventListener("pointerdown", (evt) => {
-      if (evt.pointerType === "mouse" || isInsideQuickBtn(evt.target)) {
-        return;
-      }
-      longPressFired = false;
-      startX = evt.clientX;
-      startY = evt.clientY;
-      cancelLongPress();
-      longPressTimer = window.setTimeout(() => {
-        longPressTimer = null;
-        longPressFired = true;
-        openMenuAt(startX, startY);
-      }, 500);
-    });
-    card.addEventListener("pointermove", (evt) => {
-      if (
-        longPressTimer !== null &&
-        Math.hypot(evt.clientX - startX, evt.clientY - startY) > 10
-      ) {
-        cancelLongPress();
-      }
-    });
-    card.addEventListener("pointerup", cancelLongPress);
-    card.addEventListener("pointercancel", cancelLongPress);
-    card.addEventListener("pointerleave", cancelLongPress);
     card.addEventListener("contextmenu", (evt) => {
       evt.preventDefault();
-      if (Date.now() - lastMenuAt < 800) {
-        return;
+      if (this.isDesktopEnv(card)) {
+        this.openPocketContextMenu(
+          { x: evt.clientX, y: evt.clientY },
+          month,
+          summary,
+          exactFormat,
+          settings,
+          isPastMonth
+        );
       }
-      cancelLongPress();
-      openMenuAt(evt.clientX, evt.clientY);
     });
 
     card.addEventListener("click", (evt) => {
       if (isInsideQuickBtn(evt.target)) {
         return;
       }
-      if (longPressFired) {
-        longPressFired = false;
+      if (wasRecentlyDragged()) {
         return;
       }
       openPrimaryModal();
@@ -2024,6 +2126,11 @@ export class FinPlansView extends ItemView {
         });
     });
 
+    const allSummaries =
+      this.activeMonthContext && this.activeMonthContext.plan.month === month
+        ? this.activeMonthContext.summary.pockets
+        : [summary];
+
     menu.addItem((item) => {
       item
         .setTitle("Manage expenses")
@@ -2039,10 +2146,48 @@ export class FinPlansView extends ItemView {
               await this.store.deleteExpense(filePath);
               await this.render();
             },
-            normalizeExpenseCategories(settings.expenseCategories)
+            normalizeExpenseCategories(settings.expenseCategories),
+            allSummaries,
+            async (filePath, updates) => {
+              const existing = summary.expenses.find((e) => e.filePath === filePath);
+              const createdAt = existing?.createdAt ?? new Date().toISOString();
+              const updated = await this.store.updateExpense(month, filePath, {
+                pocket: updates.pocket,
+                amount: updates.amount,
+                note: updates.note,
+                category: updates.category,
+                createdAt
+              });
+              this.pendingHighlightPocketId = updates.pocket.id;
+              await this.render();
+              return updated;
+            }
           ).open();
         });
     });
+
+    if (allSummaries.length >= 2) {
+      menu.addItem((item) => {
+        item
+          .setTitle("Move budget")
+          .setIcon("arrow-left-right")
+          .onClick(() => {
+            onBeforeAction?.();
+            new MoveBudgetModal(
+              this.app,
+              summary,
+              allSummaries,
+              exactFormat,
+              async (fromPocketId, toPocketId, amount) => {
+                await this.store.movePocketBudget(month, fromPocketId, toPocketId, amount);
+                this.pendingHighlightPocketId = summary.pocket.id;
+                new Notice(`Moved ${formatMoney(amount, exactFormat)}.`);
+                await this.render();
+              }
+            ).open();
+          });
+      });
+    }
 
     if (!isPastMonth) {
       menu.addItem((item) => {
@@ -2110,7 +2255,7 @@ export class FinPlansView extends ItemView {
 
     const exactFormat = this.store.getMoneyFormatOptions(false);
     const sym = exactFormat.currencySymbol;
-    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab finplans-root-reading");
+    const { stage, scroll, root } = this.createViewShell(container, "finplans-root-has-fab finplans-root-reading");
 
     const openAddRecurring = (): void => {
       new PocketFormModal(this.app, sym, {
@@ -2182,13 +2327,41 @@ export class FinPlansView extends ItemView {
         text: "No recurring pocket templates yet. Tap + to add one."
       });
     } else {
+      const dragHandle = attachDragReorder({
+        listEl: list,
+        scrollEl: scroll,
+        containerEl: container,
+        itemSelector: ".finplans-template-card",
+        ignoreSelector: ".finplans-circle-danger-btn, button, input, select, a",
+        onDragStateChange: (dragging) => {
+          this.isDragging = dragging;
+        },
+        onCommitOrder: async (_zone, orderedIds) => {
+          this.suppressExternalRefreshUntil = Date.now() + 700;
+          try {
+            await this.store.reorderRecurringPockets(orderedIds);
+          } catch (err) {
+            new Notice(err instanceof Error ? err.message : "Failed to reorder templates.");
+            await this.render();
+          }
+        }
+      });
+      this.activeDragCleanup = dragHandle.destroy;
+
       for (const template of recurring.pockets) {
         const row = list.createEl("article", {
           cls: "finplans-template-card",
           attr: {
             role: "button",
             tabindex: "0",
+            "data-drag-id": template.id,
+            "data-drag-zone": "all",
             "aria-label": `Edit ${template.name}, ${formatMoney(template.amount, exactFormat)}`
+          }
+        });
+        row.addEventListener("contextmenu", (evt) => {
+          if (!this.isDesktopEnv(row)) {
+            evt.preventDefault();
           }
         });
         const openEdit = (): void => {
@@ -2210,7 +2383,7 @@ export class FinPlansView extends ItemView {
           target.closest(".finplans-circle-danger-btn") !== null;
 
         row.addEventListener("click", (evt) => {
-          if (isInsideDelBtn(evt.target)) {
+          if (isInsideDelBtn(evt.target) || dragHandle.wasRecentlyDragged()) {
             return;
           }
           openEdit();
@@ -2291,24 +2464,23 @@ export class FinPlansView extends ItemView {
       return;
     }
 
-    if (
-      this.selectedExpensesPocketId !== null &&
-      !plan.pockets.some((p) => p.id === this.selectedExpensesPocketId)
-    ) {
-      this.selectedExpensesPocketId = null;
+    const validPocketIds = new Set(plan.pockets.map((p) => p.id));
+    if (this.selectedExpensesPocketIds !== null) {
+      const kept = this.selectedExpensesPocketIds.filter((id) => validPocketIds.has(id));
+      this.selectedExpensesPocketIds = kept.length > 0 ? kept : null;
     }
 
     const settings = this.store.getCurrentSettings();
+    const expenseCategories = normalizeExpenseCategories(settings.expenseCategories);
+    const validCatIds = new Set(expenseCategories.map((c) => c.id));
+    if (this.selectedExpensesCategoryIds !== null) {
+      const kept = this.selectedExpensesCategoryIds.filter((id) => validCatIds.has(id));
+      this.selectedExpensesCategoryIds = kept.length > 0 ? kept : null;
+    }
+
     const exactFormat = this.store.getMoneyFormatOptions(false);
     const allItems = getAllMonthExpensesSorted(plan, expenses);
-    const filteredItems = this.selectedExpensesPocketId === null
-      ? allItems
-      : allItems.filter((item) => item.pocketId === this.selectedExpensesPocketId);
-
-    let filteredTotal: MinorUnits = 0;
-    for (const item of filteredItems) {
-      filteredTotal += item.amount;
-    }
+    const monthSummary = computeMonthSummary(plan, expenses);
 
     const { root } = this.createViewShell(container, "finplans-root-reading finplans-root-expenses");
 
@@ -2345,124 +2517,345 @@ export class FinPlansView extends ItemView {
     const summaryTop = summaryCard.createDiv({ cls: "finplans-hero-top" });
     const summaryMain = summaryTop.createDiv({ cls: "finplans-hero-main" });
     summaryMain.createSpan({ cls: "finplans-card-label", text: "Total spent" });
-    summaryMain.createDiv({
-      cls: "finplans-hero-value",
-      text: formatMoney(filteredTotal, exactFormat)
+    const heroTotalEl = summaryMain.createDiv({
+      cls: "finplans-hero-value"
     });
-    summaryTop.createSpan({
-      cls: "finplans-status-pill is-accent",
-      text: filteredItems.length === 1 ? "1 expense" : `${filteredItems.length} expenses`
+    const heroCountEl = summaryTop.createSpan({
+      cls: "finplans-status-pill is-accent"
     });
 
+    // Search input (updates results & hero totals in-place without losing focus)
+    const searchWrap = root.createDiv({ cls: "finplans-search-wrap" });
+    const searchIcon = searchWrap.createSpan({
+      cls: "finplans-search-icon",
+      attr: { "aria-hidden": "true" }
+    });
+    setIcon(searchIcon, "search");
+    const searchInput = searchWrap.createEl("input", {
+      cls: "finplans-input finplans-search-input",
+      attr: {
+        type: "search",
+        placeholder: "Search notes, pockets, or categories...",
+        "aria-label": "Search expenses",
+        enterkeyhint: "search"
+      }
+    });
+    searchInput.value = this.expensesSearchQuery;
+    const clearSearchBtn = searchWrap.createEl("button", {
+      cls: "finplans-search-clear-btn",
+      attr: {
+        type: "button",
+        "aria-label": "Clear search"
+      }
+    });
+    setIcon(clearSearchBtn, "x");
+    clearSearchBtn.toggleClass("is-hidden", !this.expensesSearchQuery);
+
+    const filterBar = root.createDiv({ cls: "finplans-filter-bar" });
+
+    // Pocket filter chips
     if (plan.pockets.length > 0) {
-      const chipRow = root.createDiv({ cls: "finplans-filter-chips" });
+      const chipRow = filterBar.createDiv({ cls: "finplans-filter-chips" });
+      const activePocketSet = this.selectedExpensesPocketIds
+        ? new Set(this.selectedExpensesPocketIds)
+        : null;
+      const isMultiPocket = this.selectedExpensesPocketIds !== null && this.selectedExpensesPocketIds.length > 1;
+
       const allChip = chipRow.createEl("button", {
-        cls: this.selectedExpensesPocketId === null
+        cls: activePocketSet === null
           ? "finplans-filter-chip is-active"
           : "finplans-filter-chip",
         text: "All",
         attr: { type: "button" }
       });
       allChip.addEventListener("click", () => {
-        if (this.selectedExpensesPocketId !== null) {
-          this.selectedExpensesPocketId = null;
+        if (this.selectedExpensesPocketIds !== null) {
+          this.selectedExpensesPocketIds = null;
           void this.render();
         }
       });
 
+      if (isMultiPocket) {
+        const groupChip = chipRow.createEl("button", {
+          cls: "finplans-filter-chip is-active",
+          text: "Other pockets \u00d7",
+          attr: { type: "button", "aria-label": "Clear other pockets filter" }
+        });
+        groupChip.addEventListener("click", () => {
+          this.selectedExpensesPocketIds = null;
+          void this.render();
+        });
+      }
+
       for (const pocket of plan.pockets) {
+        const isActiveSingle =
+          !isMultiPocket && activePocketSet !== null && activePocketSet.has(pocket.id);
         const chip = chipRow.createEl("button", {
-          cls: this.selectedExpensesPocketId === pocket.id
+          cls: isActiveSingle
             ? "finplans-filter-chip is-active"
             : "finplans-filter-chip",
           text: pocket.name,
           attr: { type: "button" }
         });
         chip.addEventListener("click", () => {
-          if (this.selectedExpensesPocketId !== pocket.id) {
-            this.selectedExpensesPocketId = pocket.id;
+          if (!isActiveSingle) {
+            this.selectedExpensesPocketIds = [pocket.id];
             void this.render();
           }
         });
       }
     }
 
-    if (filteredItems.length === 0) {
-      root.createDiv({
-        cls: "finplans-empty-state",
-        text: this.selectedExpensesPocketId === null
-          ? "No expenses logged this month."
-          : "No expenses logged for this pocket."
-      });
-      this.renderBottomNav(container, "budget");
-      return;
+    // Category filter chips (shown when >= 2 categories appear in month or a category filter is active)
+    const presentCategoryIds = new Set<string>();
+    for (const item of allItems) {
+      presentCategoryIds.add(resolveExpenseCategory(item, expenseCategories).id);
     }
+    const visibleCategories = expenseCategories.filter((cat) => presentCategoryIds.has(cat.id));
+    if (visibleCategories.length >= 2 || this.selectedExpensesCategoryIds !== null) {
+      const catRow = filterBar.createDiv({ cls: "finplans-filter-chips" });
+      const activeCatSet = this.selectedExpensesCategoryIds
+        ? new Set(this.selectedExpensesCategoryIds)
+        : null;
+      const isMultiCat =
+        this.selectedExpensesCategoryIds !== null && this.selectedExpensesCategoryIds.length > 1;
 
-    const expenseCategories = normalizeExpenseCategories(settings.expenseCategories);
-    const list = root.createEl("section", { cls: "finplans-feed-list" });
-    for (const group of groupByLocalDay(filteredItems)) {
-      list.createDiv({ cls: "finplans-day-heading", text: group.heading });
-      const groupCard = list.createDiv({ cls: "finplans-grouped-card" });
-      for (const item of group.items) {
-        const row = groupCard.createDiv({ cls: "finplans-feed-row" });
-        const info = row.createDiv({ cls: "finplans-entry-info" });
-
-        const topRow = info.createDiv({ cls: "finplans-entry-top" });
-        topRow.createSpan({
-          cls: "finplans-entry-amount",
-          text: formatMoney(item.amount, exactFormat)
-        });
-        topRow.createSpan({
-          cls: "finplans-pill",
-          text: item.pocketName
-        });
-        const resolvedCategory = resolveExpenseCategory(item, expenseCategories);
-        topRow.createSpan({
-          cls: "finplans-pill finplans-pill-category",
-          text: resolvedCategory.label
-        });
-
-        const metaParts: string[] = [];
-        if (item.note) {
-          metaParts.push(item.note);
+      const allCatsChip = catRow.createEl("button", {
+        cls: activeCatSet === null
+          ? "finplans-filter-chip is-active"
+          : "finplans-filter-chip",
+        text: "All categories",
+        attr: { type: "button" }
+      });
+      allCatsChip.addEventListener("click", () => {
+        if (this.selectedExpensesCategoryIds !== null) {
+          this.selectedExpensesCategoryIds = null;
+          void this.render();
         }
-        if (item.createdAt) {
-          const time = formatLocalTime(item.createdAt, settings.timeFormat);
-          if (time) {
-            metaParts.push(time);
+      });
+
+      if (isMultiCat) {
+        const groupChip = catRow.createEl("button", {
+          cls: "finplans-filter-chip is-active",
+          text: "Others group \u00d7",
+          attr: { type: "button", "aria-label": "Clear others group filter" }
+        });
+        groupChip.addEventListener("click", () => {
+          this.selectedExpensesCategoryIds = null;
+          void this.render();
+        });
+      }
+
+      for (const cat of visibleCategories) {
+        const isActiveSingle =
+          !isMultiCat && activeCatSet !== null && activeCatSet.has(cat.id);
+        const chip = catRow.createEl("button", {
+          cls: isActiveSingle
+            ? "finplans-filter-chip is-active"
+            : "finplans-filter-chip",
+          text: cat.label,
+          attr: { type: "button" }
+        });
+        chip.addEventListener("click", () => {
+          if (!isActiveSingle) {
+            this.selectedExpensesCategoryIds = [cat.id];
+            void this.render();
           }
-        }
-        if (metaParts.length > 0) {
-          info.createSpan({
-            cls: "finplans-entry-meta",
-            text: metaParts.join(" · ")
-          });
-        }
-
-        const delBtn = row.createEl("button", {
-          cls: "finplans-circle-danger-btn finplans-danger-icon",
-          attr: {
-            type: "button",
-            "aria-label": "Delete expense"
-          }
-        });
-        setIcon(delBtn, "trash-2");
-        attachTwoTapConfirm(delBtn, () => {
-          delBtn.disabled = true;
-          void (async () => {
-            try {
-              await this.store.deleteExpense(item.filePath);
-              await this.render();
-            } catch (err) {
-              delBtn.disabled = false;
-              const message = err instanceof Error ? err.message : "Failed to delete expense.";
-              new Notice(message);
-            }
-          })();
         });
       }
     }
 
+    const resultsContainer = root.createDiv({ cls: "finplans-expenses-results" });
+
+    const renderFilteredResults = (): void => {
+      const filteredItems = filterMonthExpenses(allItems, expenseCategories, {
+        pocketIds: this.selectedExpensesPocketIds
+          ? new Set(this.selectedExpensesPocketIds)
+          : null,
+        categoryIds: this.selectedExpensesCategoryIds
+          ? new Set(this.selectedExpensesCategoryIds)
+          : null,
+        query: this.expensesSearchQuery
+      });
+
+      let filteredTotal: MinorUnits = 0;
+      for (const item of filteredItems) {
+        filteredTotal += item.amount;
+      }
+
+      heroTotalEl.setText(formatMoney(filteredTotal, exactFormat));
+      heroCountEl.setText(
+        filteredItems.length === 1 ? "1 expense" : `${filteredItems.length} expenses`
+      );
+      clearSearchBtn.toggleClass("is-hidden", !this.expensesSearchQuery);
+
+      resultsContainer.empty();
+
+      if (filteredItems.length === 0) {
+        const hasFilters =
+          this.selectedExpensesPocketIds !== null ||
+          this.selectedExpensesCategoryIds !== null ||
+          this.expensesSearchQuery.trim() !== "";
+        if (allItems.length === 0) {
+          resultsContainer.createDiv({
+            cls: "finplans-empty-state",
+            text: "No expenses logged this month."
+          });
+        } else if (hasFilters) {
+          const emptyBox = resultsContainer.createDiv({
+            cls: "finplans-empty-state finplans-empty-action"
+          });
+          emptyBox.createDiv({ text: "No expenses match your filters." });
+          const clearBtn = emptyBox.createEl("button", {
+            cls: "finplans-chip-btn",
+            text: "Clear filters",
+            attr: { type: "button" }
+          });
+          clearBtn.addEventListener("click", () => {
+            this.resetExpensesFilters();
+            void this.render();
+          });
+        }
+        return;
+      }
+
+      const list = resultsContainer.createEl("section", { cls: "finplans-feed-list" });
+      for (const group of groupByLocalDay(filteredItems)) {
+        list.createDiv({ cls: "finplans-day-heading", text: group.heading });
+        const groupCard = list.createDiv({ cls: "finplans-grouped-card" });
+        for (const item of group.items) {
+          const row = groupCard.createDiv({
+            cls: "finplans-feed-row is-editable",
+            attr: {
+              role: "button",
+              tabindex: "0",
+              "aria-label": `Edit ${formatMoney(item.amount, exactFormat)} expense in ${item.pocketName}`
+            }
+          });
+          const info = row.createDiv({ cls: "finplans-entry-info" });
+
+          const topRow = info.createDiv({ cls: "finplans-entry-top" });
+          topRow.createSpan({
+            cls: "finplans-entry-amount",
+            text: formatMoney(item.amount, exactFormat)
+          });
+          topRow.createSpan({
+            cls: "finplans-pill",
+            text: item.pocketName
+          });
+          const resolvedCategory = resolveExpenseCategory(item, expenseCategories);
+          topRow.createSpan({
+            cls: "finplans-pill finplans-pill-category",
+            text: resolvedCategory.label
+          });
+
+          const metaParts: string[] = [];
+          if (item.note) {
+            metaParts.push(item.note);
+          }
+          if (item.createdAt) {
+            const time = formatLocalTime(item.createdAt, settings.timeFormat);
+            if (time) {
+              metaParts.push(time);
+            }
+          }
+          if (metaParts.length > 0) {
+            info.createSpan({
+              cls: "finplans-entry-meta",
+              text: metaParts.join(" · ")
+            });
+          }
+
+          const openEdit = (): void => {
+            new ExpenseEditModal(
+              this.app,
+              item,
+              monthSummary.pockets,
+              exactFormat,
+              settings.timeFormat,
+              expenseCategories,
+              async (updates) => {
+                await this.store.updateExpense(month, item.filePath, {
+                  pocket: updates.pocket,
+                  amount: updates.amount,
+                  note: updates.note,
+                  category: updates.category,
+                  createdAt: item.createdAt
+                });
+                if (updates.pocket.id !== item.pocketId) {
+                  new Notice(`Moved to "${updates.pocket.name}".`);
+                }
+                await this.render();
+              }
+            ).open();
+          };
+
+          const isInsideDelete = (target: EventTarget | null): boolean =>
+            isElement(target) && target.closest(".finplans-danger-icon") !== null;
+
+          row.addEventListener("click", (evt) => {
+            if (isInsideDelete(evt.target)) {
+              return;
+            }
+            openEdit();
+          });
+          row.addEventListener("keydown", (evt) => {
+            if (isInsideDelete(evt.target)) {
+              return;
+            }
+            if (evt.key === "Enter") {
+              evt.preventDefault();
+              openEdit();
+            } else if (evt.key === " ") {
+              evt.preventDefault();
+            }
+          });
+          row.addEventListener("keyup", (evt) => {
+            if (isInsideDelete(evt.target)) {
+              return;
+            }
+            if (evt.key === " ") {
+              openEdit();
+            }
+          });
+
+          const delBtn = row.createEl("button", {
+            cls: "finplans-circle-danger-btn finplans-danger-icon",
+            attr: {
+              type: "button",
+              "aria-label": "Delete expense"
+            }
+          });
+          setIcon(delBtn, "trash-2");
+          attachTwoTapConfirm(delBtn, () => {
+            delBtn.disabled = true;
+            void (async () => {
+              try {
+                await this.store.deleteExpense(item.filePath);
+                await this.render();
+              } catch (err) {
+                delBtn.disabled = false;
+                const message = err instanceof Error ? err.message : "Failed to delete expense.";
+                new Notice(message);
+              }
+            })();
+          });
+        }
+      }
+    };
+
+    searchInput.addEventListener("input", () => {
+      this.expensesSearchQuery = searchInput.value;
+      renderFilteredResults();
+    });
+    clearSearchBtn.addEventListener("click", () => {
+      this.expensesSearchQuery = "";
+      searchInput.value = "";
+      searchInput.focus();
+      renderFilteredResults();
+    });
+
+    renderFilteredResults();
     this.renderBottomNav(container, "budget");
   }
 
@@ -2485,7 +2878,7 @@ export class FinPlansView extends ItemView {
     const exactFormat = this.store.getMoneyFormatOptions(false);
     const sym = exactFormat.currencySymbol;
 
-    const { stage, root } = this.createViewShell(container, "finplans-root-has-fab finplans-root-medium");
+    const { stage, scroll, root } = this.createViewShell(container, "finplans-root-has-fab finplans-root-medium");
 
     const openAddFund = (): void => {
       new FundFormModal(this.app, sym, {
@@ -2531,6 +2924,27 @@ export class FinPlansView extends ItemView {
         text: "No funds yet. Tap + to create your first fund."
       });
     } else {
+      const dragHandle = attachDragReorder({
+        listEl: list,
+        scrollEl: scroll,
+        containerEl: container,
+        itemSelector: ".finplans-pocket-card",
+        ignoreSelector: ".finplans-card-actions, button, input, select, a",
+        onDragStateChange: (dragging) => {
+          this.isDragging = dragging;
+        },
+        onCommitOrder: async (_zone, orderedIds) => {
+          this.suppressExternalRefreshUntil = Date.now() + 700;
+          try {
+            await this.store.reorderFunds(orderedIds);
+          } catch (err) {
+            new Notice(err instanceof Error ? err.message : "Failed to reorder funds.");
+            await this.render();
+          }
+        }
+      });
+      this.activeDragCleanup = dragHandle.destroy;
+
       for (const fundSummary of overview.funds) {
         this.renderFundCard(
           list,
@@ -2541,7 +2955,8 @@ export class FinPlansView extends ItemView {
           currentMonth,
           cardFormat,
           exactFormat,
-          settings
+          settings,
+          dragHandle.wasRecentlyDragged
         );
       }
     }
@@ -2560,7 +2975,8 @@ export class FinPlansView extends ItemView {
     currentMonth: string,
     cardFormat: MoneyFormatOptions,
     exactFormat: MoneyFormatOptions,
-    settings: FinPlansSettings
+    settings: FinPlansSettings,
+    wasRecentlyDragged: () => boolean
   ): void {
     const classes = ["finplans-pocket-card"];
     if (this.pendingHighlightFundId === summary.fund.id) {
@@ -2573,6 +2989,8 @@ export class FinPlansView extends ItemView {
       attr: {
         role: "button",
         tabindex: "0",
+        "data-drag-id": summary.fund.id,
+        "data-drag-zone": "all",
         "aria-label": `${summary.fund.name}, balance ${formatMoney(summary.balance, cardFormat)}`
       }
     });
@@ -2651,63 +3069,15 @@ export class FinPlansView extends ItemView {
       isElement(target) &&
       target.closest(".finplans-card-actions") !== null;
 
-    let longPressTimer: number | null = null;
-    let longPressFired = false;
-    let lastMenuAt = 0;
-    let startX = 0;
-    let startY = 0;
-
-    const openMenuAt = (x: number, y: number): void => {
-      lastMenuAt = Date.now();
-      this.openFundContextMenu({ x, y }, summary, fundsById, exactFormat, settings);
-    };
-    const cancelLongPress = (): void => {
-      if (longPressTimer !== null) {
-        window.clearTimeout(longPressTimer);
-        longPressTimer = null;
-      }
-    };
-
-    card.addEventListener("pointerdown", (evt) => {
-      if (evt.pointerType === "mouse" || isInsideQuickBtn(evt.target)) {
-        return;
-      }
-      longPressFired = false;
-      startX = evt.clientX;
-      startY = evt.clientY;
-      cancelLongPress();
-      longPressTimer = window.setTimeout(() => {
-        longPressTimer = null;
-        longPressFired = true;
-        openMenuAt(startX, startY);
-      }, 500);
-    });
-    card.addEventListener("pointermove", (evt) => {
-      if (
-        longPressTimer !== null &&
-        Math.hypot(evt.clientX - startX, evt.clientY - startY) > 10
-      ) {
-        cancelLongPress();
-      }
-    });
-    card.addEventListener("pointerup", cancelLongPress);
-    card.addEventListener("pointercancel", cancelLongPress);
-    card.addEventListener("pointerleave", cancelLongPress);
     card.addEventListener("contextmenu", (evt) => {
       evt.preventDefault();
-      if (Date.now() - lastMenuAt < 800) {
-        return;
+      if (this.isDesktopEnv(card)) {
+        this.openFundContextMenu({ x: evt.clientX, y: evt.clientY }, summary, fundsById, exactFormat, settings);
       }
-      cancelLongPress();
-      openMenuAt(evt.clientX, evt.clientY);
     });
 
     card.addEventListener("click", (evt) => {
-      if (isInsideQuickBtn(evt.target)) {
-        return;
-      }
-      if (longPressFired) {
-        longPressFired = false;
+      if (isInsideQuickBtn(evt.target) || wasRecentlyDragged()) {
         return;
       }
       openActionModal();
@@ -3161,7 +3531,7 @@ export class FinPlansView extends ItemView {
       "rootFolder",
       () => {
         this.setupDraft = null;
-        this.selectedExpensesPocketId = null;
+        this.resetExpensesFilters();
         this.pocketFilter = "all";
         this.lastBudgetRoute = { kind: "home" };
       }

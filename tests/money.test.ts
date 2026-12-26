@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  evaluateMoneyEquals,
   expandMoneyShorthand,
   formatCompactMagnitude,
   formatGroupedInteger,
@@ -8,6 +9,7 @@ import {
   formatSouthAsianInteger,
   formatStandardInteger,
   fromMinorUnits,
+  hasMoneyExpression,
   parseMoneyInput,
   toMinorUnits
 } from "../src/logic/money";
@@ -84,6 +86,39 @@ describe("parseMoneyInput", () => {
     expect(parseMoneyInput("12.345")).toBeNull();
     expect(parseMoneyInput("abc")).toBeNull();
     expect(parseMoneyInput("12..3")).toBeNull();
+  });
+
+  it("parses inline + and - math expressions in minor units", () => {
+    expect(parseMoneyInput("250+180")).toBe(43000);
+    expect(parseMoneyInput("500-50")).toBe(45000);
+    expect(parseMoneyInput("500\u221250")).toBe(45000);
+    expect(parseMoneyInput("120 + 85 - 40")).toBe(16500);
+    expect(parseMoneyInput("0.1+0.2")).toBe(30);
+    expect(parseMoneyInput("5k+2.5k")).toBe(750000);
+    expect(parseMoneyInput("৳500 + ৳250", { currencySymbol: "৳" })).toBe(75000);
+    expect(parseMoneyInput("500-500")).toBeNull();
+    expect(parseMoneyInput("500-500", { allowZero: true })).toBe(0);
+    expect(parseMoneyInput("100-500", { allowZero: true })).toBeNull();
+    expect(parseMoneyInput("250+")).toBeNull();
+    expect(parseMoneyInput("250++50")).toBeNull();
+    expect(parseMoneyInput("+250")).toBeNull();
+  });
+
+  it("detects infix math expressions, expands k inside expressions, and evaluates trailing =", () => {
+    expect(hasMoneyExpression("250+180")).toBe(true);
+    expect(hasMoneyExpression("500\u221250")).toBe(true);
+    expect(hasMoneyExpression("250+")).toBe(true);
+    expect(hasMoneyExpression("500")).toBe(false);
+    expect(hasMoneyExpression("-100")).toBe(false);
+
+    expect(expandMoneyShorthand("5000+2k", "৳")).toBe("5000+2000");
+    expect(expandMoneyShorthand("5000-1.5k", "৳")).toBe("5000-1500");
+    expect(expandMoneyShorthand("5000\u22122k", "৳")).toBe("5000\u22122000");
+
+    expect(evaluateMoneyEquals("250+180=", "৳")).toBe("430");
+    expect(evaluateMoneyEquals("5k-1.5k=", "৳")).toBe("3500");
+    expect(evaluateMoneyEquals("100-500=", "৳")).toBeNull();
+    expect(evaluateMoneyEquals("250+180", "৳")).toBeNull();
   });
 });
 

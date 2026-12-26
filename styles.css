@@ -792,6 +792,7 @@ body.is-mobile .view-content.finplans-container {
 }
 
 .finplans-pocket-list {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1047,8 +1048,10 @@ body.is-mobile .view-content.finplans-container {
 
 .finplans-treemap-detail {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
   padding: 8px 10px;
   border-radius: var(--finplans-radius-sm);
   background: var(--finplans-surface-subtle);
@@ -1060,6 +1063,14 @@ body.is-mobile .view-content.finplans-container {
   overflow-wrap: anywhere;
 }
 
+.finplans-treemap-detail-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
 .finplans-treemap-detail-main {
   font-weight: 600;
   color: var(--text-normal);
@@ -1067,6 +1078,32 @@ body.is-mobile .view-content.finplans-container {
 
 .finplans-treemap-detail-sub {
   color: var(--text-muted);
+}
+
+.finplans-container button.finplans-treemap-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-height: 36px;
+  height: auto;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: var(--finplans-radius-pill);
+  border: 1px solid var(--finplans-accent-border);
+  background: var(--finplans-accent-tint);
+  box-shadow: none;
+  color: var(--finplans-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--finplans-transition), border-color var(--finplans-transition);
+}
+
+.finplans-container button.finplans-treemap-action-btn:hover:not(:disabled) {
+  border-color: var(--finplans-accent);
 }
 
 .finplans-treemap-detail.is-empty {
@@ -1154,6 +1191,7 @@ body.is-mobile button.finplans-plugin-setting-del {
   border: 1px solid var(--finplans-border);
   box-shadow: var(--finplans-shadow-card);
   cursor: pointer;
+  touch-action: pan-y;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
@@ -1414,7 +1452,65 @@ body.is-mobile button.finplans-plugin-setting-del {
   border: 1px solid var(--finplans-border);
   box-shadow: var(--finplans-shadow-card);
   cursor: pointer;
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   transition: border-color var(--finplans-transition);
+}
+
+/* ==========================================================================
+   Drag-to-reorder states (pockets, recurring templates, funds)
+   ========================================================================== */
+
+.finplans-container.finplans-is-dragging,
+.finplans-container.finplans-is-dragging * {
+  cursor: grabbing;
+}
+
+.finplans-pocket-card.is-dragging,
+.finplans-template-card.is-dragging {
+  position: fixed;
+  left: 0;
+  top: 0;
+  margin: 0;
+  z-index: 60;
+  pointer-events: none;
+  width: var(--drag-w);
+  height: var(--drag-h);
+  transform: translate3d(var(--drag-x, 0px), var(--drag-y, 0px), 0);
+  scale: 1.02;
+  border-color: var(--finplans-accent-border);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
+  opacity: 0.98;
+  will-change: transform, scale;
+  transition: box-shadow 140ms ease-out, border-color 140ms ease-out;
+}
+
+.theme-dark .finplans-pocket-card.is-dragging,
+.theme-dark .finplans-template-card.is-dragging {
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.52);
+}
+
+.finplans-pocket-card.is-dragging-measuring,
+.finplans-template-card.is-dragging-measuring {
+  transform: none;
+  scale: 1;
+}
+
+.finplans-pocket-card.is-settling,
+.finplans-template-card.is-settling {
+  position: relative;
+  z-index: 40;
+}
+
+.finplans-drag-placeholder {
+  height: var(--drag-h, 88px);
+  border-radius: var(--finplans-radius-lg);
+  border: 1.5px dashed var(--finplans-accent-border);
+  background: var(--finplans-accent-tint);
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .finplans-template-card:hover {
@@ -1499,6 +1595,99 @@ body.is-mobile button.finplans-plugin-setting-del {
    See expenses / Breakdown view
    ========================================================================== */
 
+.finplans-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 12px;
+  min-height: 44px;
+  border-radius: var(--finplans-radius-md);
+  border: 1px solid var(--finplans-border);
+  background: var(--finplans-card-bg);
+  transition: border-color var(--finplans-transition);
+}
+
+.finplans-search-wrap:focus-within {
+  border-color: var(--finplans-accent);
+}
+
+.finplans-search-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.finplans-search-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.finplans-container .finplans-search-wrap input.finplans-search-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 2px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 14px;
+  color: var(--text-normal);
+}
+
+.finplans-container .finplans-search-wrap input.finplans-search-input:focus {
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+
+.finplans-container button.finplans-search-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--finplans-radius-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.finplans-container button.finplans-search-clear-btn.is-hidden {
+  display: none;
+}
+
+.finplans-container button.finplans-search-clear-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.finplans-container button.finplans-search-clear-btn:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.finplans-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.finplans-expenses-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .finplans-filter-chips {
   display: flex;
   align-items: center;
@@ -1570,6 +1759,20 @@ body.is-mobile button.finplans-plugin-setting-del {
   justify-content: space-between;
   gap: 10px;
   padding: 12px 14px;
+}
+
+.finplans-feed-row.is-editable,
+.finplans-entry-row.is-editable {
+  cursor: pointer;
+  transition: background-color var(--finplans-transition), border-color var(--finplans-transition);
+}
+
+.finplans-feed-row.is-editable:hover {
+  background: var(--background-modifier-hover);
+}
+
+.finplans-entry-row.is-editable:hover {
+  border-color: var(--finplans-accent-border);
 }
 
 .finplans-feed-row:not(:last-child) {
@@ -2001,6 +2204,80 @@ button.finplans-plugin-setting-del.is-armed {
   font-variant-numeric: tabular-nums;
 }
 
+/* Inline money math input wrapper with + / − buttons */
+.finplans-money-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 6px;
+  border-radius: var(--finplans-radius-md);
+  border: 1px solid var(--finplans-border);
+  background: var(--finplans-card-bg);
+  transition: border-color var(--finplans-transition);
+}
+
+.finplans-money-input-wrap:focus-within {
+  border-color: var(--finplans-accent);
+}
+
+.finplans-container .finplans-money-input-wrap input.finplans-input,
+.finplans-modal .finplans-money-input-wrap input.finplans-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding-right: 4px;
+}
+
+.finplans-container .finplans-money-input-wrap input.finplans-input:focus,
+.finplans-modal .finplans-money-input-wrap input.finplans-input:focus {
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+
+.finplans-money-ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.finplans-container button.finplans-money-op-btn,
+.finplans-modal button.finplans-money-op-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  margin: 0;
+  border-radius: var(--finplans-radius-sm);
+  border: 1px solid var(--finplans-border);
+  background: var(--finplans-surface-subtle);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--finplans-transition), border-color var(--finplans-transition), color var(--finplans-transition);
+}
+
+.finplans-container button.finplans-money-op-btn:hover:not(:disabled),
+.finplans-modal button.finplans-money-op-btn:hover:not(:disabled) {
+  background: var(--finplans-accent-tint);
+  border-color: var(--finplans-accent-border);
+  color: var(--finplans-accent);
+}
+
+.finplans-math-preview {
+  font-variant-numeric: tabular-nums;
+}
+
 .finplans-container input.finplans-input-compact {
   width: 112px;
   text-align: right;
@@ -2364,8 +2641,8 @@ button.finplans-plugin-setting-del.is-armed {
    Focus rings, mobile sizing, reduced motion & forced colors
    ========================================================================== */
 
-.finplans-container :is(button, input, select, article[role="button"]):focus-visible,
-.finplans-modal :is(button, input, select):focus-visible {
+.finplans-container :is(button, input, select, article[role="button"], div[role="button"]):focus-visible,
+.finplans-modal :is(button, input, select, div[role="button"]):focus-visible {
   outline: 2px solid var(--finplans-accent);
   outline-offset: 2px;
 }
@@ -2491,6 +2768,15 @@ button.finplans-plugin-setting-del.is-armed {
   .finplans-container button.finplans-filter-chip.is-active,
   .finplans-container button.finplans-expense-map-toggle-btn.is-active,
   .finplans-modal button.finplans-category-pill.is-active {
+    outline: 2px solid Highlight;
+  }
+
+  .finplans-drag-placeholder {
+    border: 2px dashed Highlight;
+  }
+
+  .finplans-pocket-card.is-dragging,
+  .finplans-template-card.is-dragging {
     outline: 2px solid Highlight;
   }
 }
@@ -2926,6 +3212,29 @@ body:not(.is-mobile) .finplans-modal select.finplans-select {
 body:not(.is-mobile) .finplans-container input.finplans-input-lg,
 body:not(.is-mobile) .finplans-modal input.finplans-input-lg {
   font-size: 18px;
+}
+
+body:not(.is-mobile) .finplans-search-wrap {
+  min-height: 36px;
+}
+
+body:not(.is-mobile) .finplans-container .finplans-search-wrap input.finplans-search-input {
+  min-height: 34px;
+  font-size: 13.5px;
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-money-op-btn,
+body:not(.is-mobile) .finplans-modal button.finplans-money-op-btn {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  font-size: 15px;
+}
+
+body:not(.is-mobile) .finplans-container button.finplans-treemap-action-btn {
+  min-height: 30px;
+  padding: 4px 10px;
 }
 
 body:not(.is-mobile) .finplans-btn-primary,

@@ -1,4 +1,5 @@
 import {
+  type ExpenseCategoryDef,
   type ExpenseEntry,
   type FundTransaction,
   type MinorUnits,
@@ -9,6 +10,7 @@ import {
   type RecurringConfig,
   type TimeFormat
 } from "../types";
+import { resolveExpenseCategory } from "./categories";
 import { filterFundTransactionsForMonth } from "./funds";
 export { getExpenseCategoryLabel, isExpenseCategory } from "./categories";
 
@@ -583,4 +585,97 @@ export function groupByLocalDay<T extends { createdAt: string }>(
     }
   }
   return groups.map(({ heading, items }) => ({ heading, items }));
+}
+
+/**
+ * Moves allocated budget between two pockets in a monthly plan without changing
+ * total allocated budget or Unallocated.
+ */
+export function movePocketBudgetInPlan(
+  plan: MonthlyPlan,
+  fromPocketId: string,
+  toPocketId: string,
+  amount: MinorUnits
+): MonthlyPlan {
+  if (amount <= 0) {
+    throw new Error("Amount must be greater than 0.");
+  }
+  if (fromPocketId === toPocketId) {
+    throw new Error("Choose two different pockets.");
+  }
+
+  const fromPocket = plan.pockets.find((p) => p.id === fromPocketId);
+  const toPocket = plan.pockets.find((p) => p.id === toPocketId);
+  if (!fromPocket || !toPocket) {
+    throw new Error("Pocket not found.");
+  }
+  if (amount > fromPocket.amount) {
+    throw new Error(`Amount exceeds "${fromPocket.name}" budget.`);
+  }
+
+  return {
+    ...plan,
+    pockets: plan.pockets.map((p) => {
+      if (p.id === fromPocketId) {
+        return { ...p, amount: p.amount - amount };
+      }
+      if (p.id === toPocketId) {
+        return { ...p, amount: p.amount + amount };
+      }
+      return p;
+    })
+  };
+}
+
+export interface ExpenseFeedFilter {
+  pocketIds?: ReadonlySet<string> | null;
+  categoryIds?: ReadonlySet<string> | null;
+  query?: string;
+}
+
+/**
+ * Filters a month's sorted expense feed by optional pocket IDs, resolved category IDs,
+ * and a case-insensitive substring query matching note, pocket name, or category label.
+ */
+export function filterMonthExpenses(
+  items: readonly MonthExpenseItem[],
+  categories: readonly ExpenseCategoryDef[],
+  filter: ExpenseFeedFilter
+): MonthExpenseItem[] {
+  const pocketIds = filter.pocketIds && filter.pocketIds.size > 0
+    ? filter.pocketIds
+    : null;
+  const categoryIds = filter.categoryIds && filter.categoryIds.size > 0
+    ? filter.categoryIds
+    : null;
+  const needle = filter.query?.trim().toLowerCase() ?? "";
+
+  if (!pocketIds && !categoryIds && !needle) {
+    return [...items];
+  }
+
+  return items.filter((item) => {
+    if (pocketIds && !pocketIds.has(item.pocketId)) {
+      return false;
+    }
+
+    const resolved = categoryIds || needle
+      ? resolveExpenseCategory(item, categories)
+      : null;
+
+    if (categoryIds && resolved && !categoryIds.has(resolved.id)) {
+      return false;
+    }
+
+    if (needle && resolved) {
+      const noteMatch = item.note.toLowerCase().includes(needle);
+      const pocketMatch = item.pocketName.toLowerCase().includes(needle);
+      const catMatch = resolved.label.toLowerCase().includes(needle);
+      if (!noteMatch && !pocketMatch && !catMatch) {
+        return false;
+      }
+    }
+
+    return true;
+  });
 }

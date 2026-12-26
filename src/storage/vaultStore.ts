@@ -7,6 +7,7 @@ import {
   getCurrentMonthKey,
   isValidMonthKey,
   mergeMissingRecurringPockets,
+  movePocketBudgetInPlan,
   syncPlanRecurringFlags
 } from "../logic/budget";
 import {
@@ -14,6 +15,7 @@ import {
   canDeleteFundTransaction,
   computeFundsSummary
 } from "../logic/funds";
+import { reorderItemsByIds } from "../logic/reorder";
 import type {
   ExpenseCategory,
   ExpenseEntry,
@@ -360,6 +362,106 @@ export class VaultStore {
     if (file instanceof TFile) {
       await this.app.fileManager.trashFile(file);
     }
+  }
+
+  async updateExpense(
+    _month: string,
+    filePath: string,
+    updates: {
+      pocket: Pocket;
+      amount: MinorUnits;
+      note: string;
+      category?: ExpenseCategory;
+      createdAt: string;
+    }
+  ): Promise<ExpenseEntry> {
+    const normalized = normalizePath(filePath);
+    const file = this.app.vault.getAbstractFileByPath(normalized);
+    if (!(file instanceof TFile)) {
+      throw new Error("Expense file not found.");
+    }
+
+    const trimmedNote = updates.note.trim();
+    const payload: Omit<ExpenseEntry, "filePath"> = {
+      pocketId: updates.pocket.id,
+      amount: updates.amount,
+      note: trimmedNote,
+      createdAt: updates.createdAt
+    };
+    if (updates.category) {
+      payload.category = updates.category;
+    }
+
+    const content = serializeExpenseMarkdown(
+      payload,
+      updates.pocket.name,
+      this.getMoneyFormatOptions(false),
+      this.getSettings().timeFormat,
+      this.getSettings().expenseCategories
+    );
+
+    await this.app.vault.modify(file, content);
+
+    return {
+      filePath: normalized,
+      ...payload
+    };
+  }
+
+  async movePocketBudget(
+    month: string,
+    fromPocketId: string,
+    toPocketId: string,
+    amount: MinorUnits
+  ): Promise<MonthlyPlan> {
+    const plan = await this.requireMonthPlan(month);
+    const updated = movePocketBudgetInPlan(plan, fromPocketId, toPocketId, amount);
+    await this.saveMonthPlan(updated);
+    return updated;
+  }
+
+  async reorderMonthPockets(
+    month: string,
+    orderedVisibleIds: string[]
+  ): Promise<MonthlyPlan> {
+    const plan = await this.requireMonthPlan(month);
+    const reordered = reorderItemsByIds(plan.pockets, orderedVisibleIds);
+    if (!reordered.changed) {
+      return plan;
+    }
+    const updated: MonthlyPlan = {
+      ...plan,
+      pockets: reordered.items
+    };
+    await this.saveMonthPlan(updated);
+    return updated;
+  }
+
+  async reorderRecurringPockets(orderedIds: string[]): Promise<RecurringConfig> {
+    const recurring = await this.loadRecurring();
+    const reordered = reorderItemsByIds(recurring.pockets, orderedIds);
+    if (!reordered.changed) {
+      return recurring;
+    }
+    const updated: RecurringConfig = {
+      ...recurring,
+      pockets: reordered.items
+    };
+    await this.saveRecurring(updated);
+    return updated;
+  }
+
+  async reorderFunds(orderedIds: string[]): Promise<FundsConfig> {
+    const config = await this.loadFundsConfig();
+    const reordered = reorderItemsByIds(config.funds, orderedIds);
+    if (!reordered.changed) {
+      return config;
+    }
+    const updated: FundsConfig = {
+      funds: reordered.items
+    };
+    await this.saveFundsConfig(updated);
+    return updated;
   }
 
   private async requireMonthPlan(month: string): Promise<MonthlyPlan> {
