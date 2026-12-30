@@ -1,4 +1,4 @@
-import { Platform } from "obsidian";
+import { Platform, setIcon } from "obsidian";
 import { isHTMLElement } from "../dom";
 import { computeKeyboardMetrics, shouldResetBaseline } from "../logic/keyboard";
 
@@ -6,6 +6,7 @@ const FALLBACK_GRACE_MS = 300;
 const BLUR_DEBOUNCE_MS = 80;
 const SETTLE_QUIET_MS = 90;
 const SETTLE_MAX_MS = 380;
+const RESETTLE_WINDOW_MS = 450;
 
 const NON_TEXT_INPUT_TYPES = new Set([
   "checkbox",
@@ -35,6 +36,72 @@ let modalFormSeq = 0;
 export function nextModalFormId(prefix: string): string {
   modalFormSeq += 1;
   return `${prefix}-${modalFormSeq}`;
+}
+
+export interface ModalHeaderMetaOptions {
+  primaryText: string;
+  primaryNegative?: boolean;
+  secondaryText?: string;
+}
+
+export interface ModalHeaderActionOptions {
+  ariaLabel: string;
+  icon?: string;
+  onClick: (evt: MouseEvent) => void;
+}
+
+/**
+ * Adds or updates a compact subtitle line inside a modal's `titleEl`
+ * (displayed on mobile to free vertical space inside the modal body).
+ */
+export function setModalHeaderSubtitle(
+  titleEl: HTMLElement,
+  meta: ModalHeaderMetaOptions
+): void {
+  const existing = titleEl.querySelector<HTMLElement>(".finplans-modal-title-sub");
+  const subEl = existing ?? titleEl.createDiv({ cls: "finplans-modal-title-sub" });
+  subEl.empty();
+
+  subEl.createSpan({
+    cls: meta.primaryNegative
+      ? "finplans-modal-title-sub-primary is-negative"
+      : "finplans-modal-title-sub-primary",
+    text: meta.primaryText
+  });
+
+  if (meta.secondaryText) {
+    subEl.createSpan({
+      cls: "finplans-modal-title-sub-sep",
+      text: "·",
+      attr: { "aria-hidden": "true" }
+    });
+    subEl.createSpan({
+      cls: "finplans-modal-title-sub-secondary",
+      text: meta.secondaryText
+    });
+  }
+}
+
+/**
+ * Places a secondary options button (default `⋮`) at the start of a modal header
+ * on mobile, opposite the close button. Call `.remove()` on the returned element in `onClose()`.
+ */
+export function attachModalHeaderMoreButton(
+  modalEl: HTMLElement,
+  options: ModalHeaderActionOptions
+): HTMLButtonElement {
+  modalEl.querySelector(".finplans-modal-header-more-btn")?.remove();
+  const btn = modalEl.createEl("button", {
+    cls: "finplans-icon-btn finplans-modal-header-more-btn",
+    attr: {
+      type: "button",
+      "aria-label": options.ariaLabel
+    }
+  });
+  setIcon(btn, options.icon ?? "more-vertical");
+  btn.addEventListener("click", options.onClick);
+  modalEl.insertBefore(btn, modalEl.firstChild);
+  return btn;
 }
 
 /** Creates a pinned footer outside the scrolling modal body with an error slot and submit button. */
@@ -302,8 +369,9 @@ export function getKeyboardSnapshot(el: HTMLElement): KeyboardStateSnapshot {
 }
 
 /**
- * Waits for the mobile keyboard animation to settle (or returns on the next frame
- * if the keyboard is already open and settled), then invokes `onSettled`.
+ * Waits for the mobile keyboard animation to settle (and continues watching
+ * briefly so decimal -> QWERTY height changes re-scroll the focused input),
+ * then invokes `onSettled`.
  */
 export function waitForKeyboardSettle(
   inputEl: HTMLElement,
@@ -315,67 +383,91 @@ export function waitForKeyboardSettle(
     (host.hasClass("is-keyboard-measured") || host.hasClass("is-keyboard-fallback"));
 
   const win = inputEl.win;
+  const vv = win.visualViewport;
+  let cancelled = false;
+  let listening = false;
+  let rafId: number | null = null;
+  let quietTimer: number | null = null;
+  let fallbackTimer: number | null = null;
+  let windowTimer: number | null = null;
+
+  const stopListening = (): void => {
+    if (!listening) {
+      return;
+    }
+    listening = false;
+    vv?.removeEventListener("resize", onChange);
+    vv?.removeEventListener("scroll", onChange);
+    win.removeEventListener("resize", onChange);
+    if (windowTimer !== null) {
+      window.clearTimeout(windowTimer);
+      windowTimer = null;
+    }
+  };
+
+  const invoke = (): void => {
+    if (cancelled || !inputEl.isConnected || inputEl.doc.activeElement !== inputEl) {
+      return;
+    }
+    const snapshot = getKeyboardSnapshot(inputEl);
+    if (snapshot.measured && fallbackTimer !== null) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
+    onSettled(snapshot);
+  };
+
+  const onChange = (): void => {
+    if (cancelled) {
+      return;
+    }
+    if (quietTimer !== null) {
+      window.clearTimeout(quietTimer);
+    }
+    quietTimer = window.setTimeout(() => {
+      quietTimer = null;
+      invoke();
+    }, SETTLE_QUIET_MS);
+  };
+
+  listening = true;
+  vv?.addEventListener("resize", onChange);
+  vv?.addEventListener("scroll", onChange);
+  win.addEventListener("resize", onChange);
+  windowTimer = window.setTimeout(() => {
+    windowTimer = null;
+    stopListening();
+  }, RESETTLE_WINDOW_MS);
+
   if (alreadySettled) {
-    let cancelled = false;
-    const rafId = win.requestAnimationFrame(() => {
-      if (!cancelled) {
-        onSettled(getKeyboardSnapshot(inputEl));
-      }
+    rafId = win.requestAnimationFrame(() => {
+      rafId = null;
+      invoke();
     });
-    return () => {
-      cancelled = true;
-      win.cancelAnimationFrame(rafId);
-    };
+  } else {
+    fallbackTimer = window.setTimeout(() => {
+      fallbackTimer = null;
+      invoke();
+    }, SETTLE_MAX_MS);
   }
 
-  const vv = win.visualViewport;
-  let finished = false;
-  let quietTimer: number | null = null;
-  let maxTimer: number | null = null;
-
-  const cleanup = (): void => {
+  return () => {
+    if (cancelled) {
+      return;
+    }
+    cancelled = true;
+    stopListening();
+    if (rafId !== null) {
+      win.cancelAnimationFrame(rafId);
+      rafId = null;
+    }
     if (quietTimer !== null) {
       window.clearTimeout(quietTimer);
       quietTimer = null;
     }
-    if (maxTimer !== null) {
-      window.clearTimeout(maxTimer);
-      maxTimer = null;
+    if (fallbackTimer !== null) {
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = null;
     }
-    vv?.removeEventListener("resize", onChange);
-    vv?.removeEventListener("scroll", onChange);
-    win.removeEventListener("resize", onChange);
-  };
-
-  const finish = (): void => {
-    if (finished) {
-      return;
-    }
-    finished = true;
-    cleanup();
-    onSettled(getKeyboardSnapshot(inputEl));
-  };
-
-  const onChange = (): void => {
-    if (finished) {
-      return;
-    }
-    if (quietTimer !== null) {
-      window.clearTimeout(quietTimer);
-    }
-    quietTimer = window.setTimeout(finish, SETTLE_QUIET_MS);
-  };
-
-  vv?.addEventListener("resize", onChange);
-  vv?.addEventListener("scroll", onChange);
-  win.addEventListener("resize", onChange);
-  maxTimer = window.setTimeout(finish, SETTLE_MAX_MS);
-
-  return () => {
-    if (finished) {
-      return;
-    }
-    finished = true;
-    cleanup();
   };
 }

@@ -94,6 +94,7 @@ export class PocketFormModal extends Modal {
       attr: {
         id: "finplans-pocket-name",
         type: "text",
+        enterkeyhint: this.config.mode === "rename-pocket" ? "done" : "next",
         placeholder: "Groceries, rent, dining..."
       }
     });
@@ -123,6 +124,7 @@ export class PocketFormModal extends Modal {
           id: "finplans-pocket-amount",
           type: "text",
           inputmode: "decimal",
+          enterkeyhint: "done",
           placeholder: "0"
         }
       });
@@ -144,6 +146,7 @@ export class PocketFormModal extends Modal {
       const targetAmountInput = amountInput;
       nameInput.addEventListener("keydown", (evt) => {
         if (
+          !evt.isComposing &&
           evt.key === "Enter" &&
           nameInput.value.trim() !== "" &&
           targetAmountInput.value.trim() === ""

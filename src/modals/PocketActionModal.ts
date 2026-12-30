@@ -1,7 +1,9 @@
 import {
   attachKeyboardAwareLayout,
+  attachModalHeaderMoreButton,
   createPinnedModalFooter,
-  nextModalFormId
+  nextModalFormId,
+  setModalHeaderSubtitle
 } from "./keyboardLayout";
 import { type App, Modal, Notice, setIcon } from "obsidian";
 import { findCategoryByNote, getDefaultPocketCategory } from "../logic/categories";
@@ -48,6 +50,7 @@ export class PocketActionModal extends Modal {
   private draftNote = "";
   private draftSize: string | null = null;
   private stopKeyboardWatch: (() => void) | null = null;
+  private headerMoreBtn: HTMLButtonElement | null = null;
 
   constructor(
     app: App,
@@ -67,14 +70,30 @@ export class PocketActionModal extends Modal {
 
   onOpen(): void {
     this.setTitle(this.summary.pocket.name);
+    setModalHeaderSubtitle(this.titleEl, {
+      primaryText: `Remaining: ${formatMoney(this.summary.remaining, this.moneyFormat)}`,
+      primaryNegative: this.summary.remaining < 0,
+      secondaryText: `Budget: ${formatMoney(this.summary.pocket.amount, this.moneyFormat)}`
+    });
     this.containerEl.addClass("finplans-modal-container");
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
     this.modalEl.addClass("finplans-modal", "finplans-modal-pinned");
+    if (this.callbacks.onOpenOptions) {
+      const onOpenOptions = this.callbacks.onOpenOptions;
+      this.headerMoreBtn = attachModalHeaderMoreButton(this.modalEl, {
+        ariaLabel: `Options for ${this.summary.pocket.name}`,
+        onClick: (evt) => {
+          onOpenOptions(evt, () => this.close());
+        }
+      });
+    }
     this.renderBody();
   }
 
   onClose(): void {
+    this.headerMoreBtn?.remove();
+    this.headerMoreBtn = null;
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = null;
     this.contentEl.empty();
@@ -184,6 +203,7 @@ export class PocketActionModal extends Modal {
         id: "finplans-expense-amount",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "next",
         placeholder: "0"
       }
     });
@@ -326,6 +346,7 @@ export class PocketActionModal extends Modal {
       attr: {
         id: "finplans-expense-note",
         type: "text",
+        enterkeyhint: "done",
         placeholder: "Coffee, groceries, transport..."
       }
     });
@@ -423,6 +444,7 @@ export class PocketActionModal extends Modal {
         id: "finplans-pocket-size",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "done",
         placeholder: "0"
       }
     });

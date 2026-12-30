@@ -1,7 +1,9 @@
 import {
   attachKeyboardAwareLayout,
+  attachModalHeaderMoreButton,
   createPinnedModalFooter,
-  nextModalFormId
+  nextModalFormId,
+  setModalHeaderSubtitle
 } from "./keyboardLayout";
 import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatMonthLabel } from "../logic/budget";
@@ -33,6 +35,7 @@ export interface FundActionCallbacks {
  */
 export class FundActionModal extends Modal {
   private stopKeyboardWatch: (() => void) | null = null;
+  private headerMoreBtn: HTMLButtonElement | null = null;
   private activeTab: FundActionTab = "move";
   private moveTargetKind: MoveTargetKind = "month";
   private isSubmitting = false;
@@ -58,14 +61,31 @@ export class FundActionModal extends Modal {
 
   onOpen(): void {
     this.setTitle(this.summary.fund.name);
+    setModalHeaderSubtitle(this.titleEl, {
+      primaryText: `Balance: ${formatMoney(this.summary.balance, this.moneyFormat)}`,
+      secondaryText: this.summary.fund.target !== undefined && this.summary.fund.target > 0
+        ? `Target: ${formatMoney(this.summary.fund.target, this.moneyFormat)}`
+        : undefined
+    });
     this.containerEl.addClass("finplans-modal-container");
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
     this.modalEl.addClass("finplans-modal", "finplans-modal-pinned");
+    if (this.callbacks.onOpenOptions) {
+      const onOpenOptions = this.callbacks.onOpenOptions;
+      this.headerMoreBtn = attachModalHeaderMoreButton(this.modalEl, {
+        ariaLabel: `Options for ${this.summary.fund.name}`,
+        onClick: (evt) => {
+          onOpenOptions(evt, () => this.close());
+        }
+      });
+    }
     this.renderBody();
   }
 
   onClose(): void {
+    this.headerMoreBtn?.remove();
+    this.headerMoreBtn = null;
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = null;
     this.contentEl.empty();
@@ -294,6 +314,7 @@ export class FundActionModal extends Modal {
         id: "finplans-fund-move-amount",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "next",
         placeholder: "0"
       }
     });
@@ -343,6 +364,7 @@ export class FundActionModal extends Modal {
       attr: {
         id: "finplans-fund-move-note",
         type: "text",
+        enterkeyhint: "done",
         placeholder: "Optional note..."
       }
     });
@@ -470,6 +492,7 @@ export class FundActionModal extends Modal {
         id: "finplans-fund-deposit-amount",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "next",
         placeholder: "0"
       }
     });
@@ -513,6 +536,7 @@ export class FundActionModal extends Modal {
       attr: {
         id: "finplans-fund-deposit-note",
         type: "text",
+        enterkeyhint: "done",
         placeholder: "Starting balance, savings..."
       }
     });
@@ -605,6 +629,7 @@ export class FundActionModal extends Modal {
         id: "finplans-fund-withdraw-amount",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "next",
         placeholder: "0"
       }
     });
@@ -654,6 +679,7 @@ export class FundActionModal extends Modal {
       attr: {
         id: "finplans-fund-withdraw-note",
         type: "text",
+        enterkeyhint: "done",
         placeholder: "Purchase, payment..."
       }
     });

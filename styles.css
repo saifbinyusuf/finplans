@@ -2474,6 +2474,11 @@ button.finplans-plugin-setting-del.is-armed {
   border: 1px solid var(--finplans-border);
 }
 
+.finplans-modal-title-sub,
+.finplans-modal button.finplans-modal-header-more-btn {
+  display: none;
+}
+
 .finplans-segmented {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2826,6 +2831,7 @@ body.is-mobile .modal-container.finplans-modal-container {
 }
 
 body.is-mobile .modal-container.finplans-modal-container .finplans-modal {
+  position: relative;
   width: 100%;
   max-width: 100%;
   margin: 0;
@@ -2838,8 +2844,23 @@ body.is-mobile .modal-container.finplans-modal-container .finplans-modal {
 }
 
 body.is-mobile .modal-container.finplans-modal-container .finplans-modal .modal-close-button {
-  top: 6px;
-  inset-inline-end: 10px;
+  top: 4px;
+  inset-inline-end: 8px;
+}
+
+body.is-mobile .modal-container.finplans-modal-container .finplans-modal button.finplans-modal-header-more-btn {
+  display: inline-flex;
+  position: absolute;
+  top: 4px;
+  inset-inline-start: 6px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
 }
 
 body.is-mobile .modal-container.finplans-modal-container .finplans-modal .modal-header {
@@ -2847,10 +2868,10 @@ body.is-mobile .modal-container.finplans-modal-container .finplans-modal .modal-
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 56px;
+  min-height: 48px;
   height: auto;
   margin: 0;
-  padding: 6px 56px;
+  padding: 6px 54px 4px;
   text-align: center;
 }
 
@@ -2859,15 +2880,45 @@ body.is-mobile .modal-container.finplans-modal-container .finplans-modal .modal-
   margin: 0;
   padding: 0;
   text-align: center;
-  line-height: 1.3;
+  font-size: 16.5px;
+  line-height: 1.25;
 }
 
 body.is-mobile .modal-container.finplans-modal-container .finplans-modal > .modal-title {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 56px;
-  padding: 6px 56px;
+  min-height: 48px;
+  padding: 6px 54px 4px;
+}
+
+body.is-mobile .modal-container.finplans-modal-container .finplans-modal .finplans-modal-title-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0 5px;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+body.is-mobile .modal-container.finplans-modal-container .finplans-modal .finplans-modal-title-sub-primary {
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+body.is-mobile .modal-container.finplans-modal-container .finplans-modal .finplans-modal-title-sub-primary.is-negative {
+  color: var(--finplans-error);
+}
+
+body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input .finplans-modal .finplans-modal-meta {
+  display: none;
 }
 
 body.is-mobile .modal-container.finplans-modal-container .finplans-modal .modal-content {
@@ -2880,20 +2931,47 @@ body.is-mobile .modal-container.finplans-modal-container .finplans-modal .finpla
 }
 
 body.is-mobile .modal-container.finplans-modal-container .finplans-modal .finplans-modal-footer {
-  padding: 10px 0 14px;
+  padding: 8px 0 10px;
 }
 
 body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input {
   align-items: flex-start;
-  padding: max(20px, env(safe-area-inset-top, 20px)) 12px 12px;
+  padding: max(12px, env(safe-area-inset-top, 12px)) 12px 12px;
 }
 
 body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input .finplans-modal {
   max-height: 62dvh;
 }
 
+body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input.is-keyboard-open.is-keyboard-fallback .finplans-modal {
+  max-height: calc(52dvh - max(12px, env(safe-area-inset-top, 12px)));
+}
+
 body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input.is-keyboard-open.is-keyboard-measured .finplans-modal {
-  max-height: calc(var(--finplans-vvh, 100dvh) - max(20px, env(safe-area-inset-top, 20px)) - 16px);
+  max-height: calc(var(--finplans-vvh, 100dvh) - max(12px, env(safe-area-inset-top, 12px)) - 12px);
+}
+
+body.is-mobile .modal-container.finplans-modal-container.finplans-modal-input.is-keyboard-open .finplans-modal .finplans-modal-body {
+  padding-bottom: 24px;
+  scroll-padding-bottom: 24px;
+}
+
+body.is-mobile .finplans-modal-input .finplans-segmented {
+  padding: 3px;
+}
+
+body.is-mobile .finplans-modal-input .finplans-modal button.finplans-segmented-btn {
+  min-height: 36px;
+  padding: 6px 6px;
+}
+
+body.is-mobile .finplans-modal-input .finplans-modal-body,
+body.is-mobile .finplans-modal-input .finplans-modal .finplans-form {
+  gap: 8px;
+}
+
+body.is-mobile .finplans-modal-input .finplans-modal .finplans-field {
+  gap: 4px;
 }
 
 body.is-mobile .finplans-container input.finplans-input:not(.finplans-input-lg),
@@ -2978,11 +3056,15 @@ body.is-mobile.has-native-chrome .modal-container.finplans-modal-container {
 }
 
 body.is-mobile.has-native-chrome .modal-container.finplans-modal-container.finplans-modal-input {
-  padding: max(20px, var(--safe-area-inset-top, env(safe-area-inset-top, 20px))) 12px 12px;
+  padding: max(12px, var(--safe-area-inset-top, env(safe-area-inset-top, 12px))) 12px 12px;
+}
+
+body.is-mobile.has-native-chrome .modal-container.finplans-modal-container.finplans-modal-input.is-keyboard-open.is-keyboard-fallback .finplans-modal {
+  max-height: calc(52dvh - max(12px, var(--safe-area-inset-top, env(safe-area-inset-top, 12px))));
 }
 
 body.is-mobile.has-native-chrome .modal-container.finplans-modal-container.finplans-modal-input.is-keyboard-open.is-keyboard-measured .finplans-modal {
-  max-height: calc(var(--finplans-vvh, 100dvh) - max(20px, var(--safe-area-inset-top, env(safe-area-inset-top, 20px))) - 16px);
+  max-height: calc(var(--finplans-vvh, 100dvh) - max(12px, var(--safe-area-inset-top, env(safe-area-inset-top, 12px))) - 12px);
 }
 
 /* ==========================================================================

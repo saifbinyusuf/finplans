@@ -4,7 +4,8 @@ import type { MinorUnits, MoneyFormatOptions, PocketSummary } from "../types";
 import {
   attachKeyboardAwareLayout,
   createPinnedModalFooter,
-  nextModalFormId
+  nextModalFormId,
+  setModalHeaderSubtitle
 } from "./keyboardLayout";
 import { attachMoneyMathInput, formatExpressionPrefix } from "./moneyInput";
 
@@ -49,6 +50,11 @@ export class MoveBudgetModal extends Modal {
 
   onOpen(): void {
     this.setTitle("Move budget");
+    setModalHeaderSubtitle(this.titleEl, {
+      primaryText: `${this.currentSummary.pocket.name}: ${formatMoney(this.currentSummary.remaining, this.moneyFormat)}`,
+      primaryNegative: this.currentSummary.remaining < 0,
+      secondaryText: `Budget: ${formatMoney(this.currentSummary.pocket.amount, this.moneyFormat)}`
+    });
     this.containerEl.addClass("finplans-modal-container");
     this.stopKeyboardWatch?.();
     this.stopKeyboardWatch = attachKeyboardAwareLayout(this.containerEl);
@@ -214,6 +220,7 @@ export class MoveBudgetModal extends Modal {
         id: "finplans-move-budget-amount",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "done",
         placeholder: "0"
       }
     });

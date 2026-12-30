@@ -67,6 +67,7 @@ export class FundFormModal extends Modal {
       attr: {
         id: "finplans-fund-name",
         type: "text",
+        enterkeyhint: "next",
         placeholder: "New home, emergency fund, travel..."
       }
     });
@@ -87,6 +88,7 @@ export class FundFormModal extends Modal {
         id: "finplans-fund-target",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "done",
         placeholder: "Leave blank for no target"
       }
     });
@@ -101,6 +103,7 @@ export class FundFormModal extends Modal {
 
     nameInput.addEventListener("keydown", (evt) => {
       if (
+        !evt.isComposing &&
         evt.key === "Enter" &&
         nameInput.value.trim() !== "" &&
         targetInput.value.trim() === ""

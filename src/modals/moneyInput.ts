@@ -23,7 +23,6 @@ export function attachKeyboardSafeFocus(
   input.addEventListener("focus", () => {
     cancelPending?.();
     cancelPending = waitForKeyboardSettle(input, (snapshot) => {
-      cancelPending = null;
       if (!input.isConnected || input.doc.activeElement !== input) {
         return;
       }

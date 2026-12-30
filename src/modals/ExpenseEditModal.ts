@@ -17,7 +17,8 @@ import {
 import {
   attachKeyboardAwareLayout,
   createPinnedModalFooter,
-  nextModalFormId
+  nextModalFormId,
+  setModalHeaderSubtitle
 } from "./keyboardLayout";
 import {
   attachKeyboardSafeFocus,
@@ -96,6 +97,12 @@ export class ExpenseEditModal extends Modal {
 
     const originalPocketName =
       this.pockets.find((p) => p.pocket.id === this.expense.pocketId)?.pocket.name ?? "Pocket";
+    setModalHeaderSubtitle(this.titleEl, {
+      primaryText: originalPocketName,
+      secondaryText: this.expense.createdAt
+        ? formatLocalDateTime(this.expense.createdAt, this.timeFormat)
+        : undefined
+    });
     const metaRow = bodyEl.createDiv({ cls: "finplans-modal-meta" });
     const metaInfo = metaRow.createDiv({ cls: "finplans-modal-meta-info" });
     metaInfo.createSpan({
@@ -153,6 +160,7 @@ export class ExpenseEditModal extends Modal {
         id: "finplans-edit-expense-amount",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "next",
         placeholder: "0"
       }
     });
@@ -308,6 +316,7 @@ export class ExpenseEditModal extends Modal {
       attr: {
         id: "finplans-edit-expense-note",
         type: "text",
+        enterkeyhint: "done",
         placeholder: "Coffee, groceries, transport..."
       }
     });

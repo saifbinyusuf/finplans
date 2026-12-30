@@ -1,7 +1,8 @@
 import {
   attachKeyboardAwareLayout,
   createPinnedModalFooter,
-  nextModalFormId
+  nextModalFormId,
+  setModalHeaderSubtitle
 } from "./keyboardLayout";
 import { type App, Modal, Notice, setIcon } from "obsidian";
 import { formatLocalDateTime } from "../logic/budget";
@@ -104,6 +105,11 @@ export class IncomeActionModal extends Modal {
     const bodyEl = contentEl.createDiv({ cls: "finplans-modal-body" });
     const { plan, summary } = this.snapshot;
 
+    setModalHeaderSubtitle(this.titleEl, {
+      primaryText: `Total: ${formatMoney(summary.totalIncome, this.moneyFormat)}`,
+      secondaryText: `Base: ${formatMoney(plan.baseIncome, this.moneyFormat)}`
+    });
+
     const metaRow = bodyEl.createDiv({ cls: "finplans-modal-meta" });
     const metaInfo = metaRow.createDiv({ cls: "finplans-modal-meta-info" });
     metaInfo.createSpan({
@@ -171,6 +177,7 @@ export class IncomeActionModal extends Modal {
         id: "finplans-income-add",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "next",
         placeholder: "0"
       }
     });
@@ -196,6 +203,7 @@ export class IncomeActionModal extends Modal {
       attr: {
         id: "finplans-income-note",
         type: "text",
+        enterkeyhint: "done",
         placeholder: "Freelance, bonus, refund..."
       }
     });
@@ -335,6 +343,7 @@ export class IncomeActionModal extends Modal {
         id: "finplans-income-fund-amount",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "next",
         placeholder: "0"
       }
     });
@@ -383,6 +392,7 @@ export class IncomeActionModal extends Modal {
       attr: {
         id: "finplans-income-fund-note",
         type: "text",
+        enterkeyhint: "done",
         placeholder: "Monthly savings, house fund..."
       }
     });
@@ -477,6 +487,7 @@ export class IncomeActionModal extends Modal {
         id: "finplans-income-base",
         type: "text",
         inputmode: "decimal",
+        enterkeyhint: "done",
         placeholder: "0"
       }
     });

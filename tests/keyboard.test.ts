@@ -255,4 +255,34 @@ describe("computeScrollTargetTop", () => {
       })
     ).toBe(84);
   });
+
+  it("scrolls Note field clear of the bottom of a shrunk fallback modal body", () => {
+    expect(
+      computeScrollTargetTop({
+        scrollTop: 0,
+        containerTop: 104,
+        containerBottom: 320,
+        visibleTop: 0,
+        visibleBottom: 320,
+        targetTop: 310,
+        targetBottom: 374,
+        margin: 16
+      })
+    ).toBe(70);
+  });
+
+  it("scrolls incrementally further when decimal-to-QWERTY jump lowers visibleBottom", () => {
+    expect(
+      computeScrollTargetTop({
+        scrollTop: 70,
+        containerTop: 104,
+        containerBottom: 390,
+        visibleTop: 0,
+        visibleBottom: 340,
+        targetTop: 300,
+        targetBottom: 364,
+        margin: 16
+      })
+    ).toBe(110);
+  });
 });
